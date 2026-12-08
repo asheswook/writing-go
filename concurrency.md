@@ -69,7 +69,7 @@ First decide what you are limiting. Then pick the smallest tool that does it.
 |---|---|
 | A known set of **tasks**, at most K running at once | `errgroup.Group` with `SetLimit(K)`. `Go` blocks while K tasks are active. The zero Group is valid. |
 | **Operations** made from goroutines that live longer than one operation | A semaphore around the operation only (`semaphore.Weighted`, or a buffered channel with `select` on `ctx.Done()`). Release it before sleeping or waiting. `SetLimit` on the long-lived goroutines would cap how many of them run at all. |
-| Duplicate concurrent calls for the same key | `singleflight.Group` when one caller's call may serve the others as is. It keys by string, ties the work to the first caller's context, and cannot register the call atomically with your own state. A cache that needs any of that keeps its own per-key in-flight record (a `done` channel) under the same mutex as the entries, and detaches the load from the caller's context. |
+| Duplicate concurrent calls for the same key | `singleflight.Group`, when the first caller's call may serve the rest unchanged. It keys by string, runs the function in whichever caller arrived first (so that caller's cancellation affects everyone), and cannot register the call atomically with your own state. |
 | Simple fan-out where any error is handled inside each function | `sync.WaitGroup.Go` (Go ≥ 1.25). The function "must not panic" `[doc: sync]`. |
 
 Worker-pool, executor and future types layered on top of these are rarely needed `[house]`. Add one only when a single type must own several of these concerns and be reused across packages.
@@ -92,4 +92,4 @@ Worker-pool, executor and future types layered on top of these are rarely needed
 
 ## Timeouts at the edges
 
-Servers set `ReadHeaderTimeout` and limit bodies with `http.MaxBytesReader`. Clients set a timeout or a context deadline, because the zero `http.Client` has none. Retries are bounded, back off with jitter, and stop on `ctx.Done()` `[house]`.
+The zero `http.Client` and `http.Server` have no timeouts; set them `[house]`.

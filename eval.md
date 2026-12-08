@@ -12,9 +12,8 @@ A guide is worth what it changes in the code people and agents actually write. T
    - a CLI tool
 2. **Conditions.** Each model writes the same tasks three times: with this guide, with a reference guide, and with no guide (control). The model, prompt and Go version stay fixed.
 3. **Blind review.** A separate reviewer grades anonymised submissions without seeing the guides. It uses six axes: idiomatic shape, errors, concurrency, correctness, tests and simplicity. It also lists bugs and cross-submission patterns.
-4. **Changing the guide.** A rule is added or changed only when one of these holds:
+4. **Changing the guide.** A rule is added or changed only when one of these holds. Self-reported gaps from guided runs are leads to check, not evidence, because an agent asked for gaps always supplies some.
    - the pattern recurs across models or conditions,
-   - at least two guided runs report the same gap,
    - a real bug traces back to the guide's wording or silence.
 
    A rule that changes nothing in the output is a candidate for deletion.
@@ -59,15 +58,20 @@ Models: Sonnet 5.5 and GPT-6.2 Sol, with 2 samples per cell. Tasks: a generic ca
 - Both graders put v2 first or tied-first for both models. For Sol, v2 is ahead of v1 by 4.5 points, and both Sol v2 samples took ranks 1–2 under Fable. For Sonnet, v2, v1 and B are within one point of each other, which is noise.
 - Defects are counted by Fable, at the site level:
   - **Java shape** (single-implementation interfaces, layers, exported test hooks): 18 in Sonnet with no guide and 2 in Sonnet with B. Both v1 and v2 had 0.
-  - **Lost cancellation:** 11 sites in Sol v1, 19 in Sol B, and 0 in Sol v2.
+  - **Lost cancellation:** 11 sites in one Sol v1 run and 19 in one Sol B run; 0 in both Sol controls and both Sol v2 runs. The honest reading is that v1's and B's wording induced it and v2 removed it.
+  - **Bounded shutdown (u3):** unbounded in Sonnet v1 2/2, B 2/2, none 1/2, v2 0/2.
+  - **Doc comments:** 14–17 missing exported docs per Sol run under none and B; 0 under v1 and v2.
+  - **Unchecked errors** (shipped config, errcheck, Sonnet): none 45, B 25, v1 8, v2 5.
+  - **Exported interfaces in exported signatures:** no run in any arm had the defect in round 2; the round-1 finding did not replicate. Kept because `iface` enforces it at no cost.
   - **Sleep-based tests:** 11–13 in every Sonnet arm, and the guides made no difference here. This was the main gap left in v2.
 - Effects of the v1→v2 additions that came from self-reported gaps: every run in both rounds, controls included, already set `ReadHeaderTimeout`, `MaxBytesReader` and `NotifyContext`, checked `rows.Err`, and used a `run` function. **These sections had no measurable effect.** In v2.3 they were cut to one or two lines each.
 
 Changes in v2.3, from defects that recurred across runs or that both graders judged general:
-- `singleflight` limits. All 16 runs hand-wrote per-key flights, and 4 of the 4 v2 runs reported that the guide pointed them at the wrong tool.
+- `singleflight` limits (a factual correction; it did not change output: all 16 runs hand-wrote per-key flights).
 - Invariant 9 now exempts a `Run` loop that returns nil when it is asked to stop. This removes a contradiction with the `serve` example.
 - Invariant 1 now exempts diagnostic writes.
-- Testing a ticker over real I/O, and deterministic tests of mid-operation cancellation. This addresses the main remaining defect.
+- Separating scheduling from real network I/O in tests, and deterministic mid-operation cancellation tests. A hypothesis aimed at the sleep-based tests, which no guide has moved so far; to be deleted if round 3 shows no effect.
 - Parse flags before config, so that `--help` does not depend on the config file (3 runs had this bug).
 - Constructor options return errors rather than panicking.
-- Plug-in interfaces ask for the minimum.
+- Plug-in interfaces ask only for the mechanism (one sentence).
+- Cuts: tool-enforced convention rows, timeouts, `database/sql` details, the singleflight solution sentence. Guidance excluding `sources.md` and `eval.md` shrank.

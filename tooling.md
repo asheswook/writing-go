@@ -34,7 +34,7 @@ Since Go 1.26, `go fix` hosts the modernize analyzers. Each fix is gated on the 
 | A large interface | `interfacebloat` | `max: 5`. The stdlib has `context.Context` (4) and `net.Conn` (8) |
 | `context.Context` stored in a struct | `containedctx` | |
 | `init()` | `gochecknoinits` | |
-| `==` or a type assertion on an error | `errorlint` | Set `errorf: false`: `%v` is a legitimate choice. It does not flag documented exceptions such as `io.EOF` from `Read` |
+| `==` or a type assertion on an error | `errorlint` | Set `errorf: false`: `%v` is a legitimate choice. Exempts only allow-listed stdlib calls; `== io.EOF` after a call it does not know about is flagged, so use `errors.Is` there or justify inline |
 | Receiver names, package names, error strings, error flow, ctx position | `revive` | `package-naming` with `check-extra-bad-name` catches `util(s)`, `common`, `misc`, `types`, `interfaces`, `api`, `helpers`, `models` |
 | Unexported interface in an exported signature | `iface` (`unexported`) | See [design.md](design.md#interfaces), step 3 |
 | DI containers, stream helpers, mock generators | `depguard` | Lists are per project |

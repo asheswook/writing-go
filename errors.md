@@ -4,7 +4,7 @@ Go treats failure as an ordinary value that the caller inspects. Most of what ma
 
 ## Handling
 
-- **Invariant 1: handle, return, or justify.** "Do not discard errors using _ variables" `[crc #handle-errors]`. In the rare case where ignoring an error is right, add a comment that explains why it is safe `[g #handle-errors]`. The cleanup calls in [Cleanup and Close](#cleanup-and-close) are the standing exception.
+- **Invariant 1: handle, return, or justify.** "Do not discard errors using _ variables" `[crc #handle-errors]`. In the rare case where ignoring an error is right, add a comment that explains why it is safe `[g #handle-errors]`. The standing exceptions are the cleanup calls in [Cleanup and Close](#cleanup-and-close) and writes of diagnostics to stderr or a log.
 - **Errors go last, out of band.** Don't signal failure with `-1`, `""` or `nil`. Return an `error`, or a `bool` when no explanation is needed `[crc #in-band-errors]`.
 - **Keep the happy path at the left margin.** Return early on errors. Don't write `else` after a branch that returns `[crc #indent-error-flow]` `[eg #if]`.
 - **Keep failure visible** `[house]`. Helpers that hide `if err != nil` make code shorter and failure paths harder to see. That includes `Try(func)`, `Result[T]` and `Must` wrappers around ordinary fallible calls. **The other choice is right** for `Must` on input known to be valid at program start, such as `regexp.MustCompile` on a constant `[g #must-functions]`, and in tests and `main` packages. tailscale's `util/must` is used almost entirely there.
@@ -65,7 +65,7 @@ Error strings start with a lower-case letter, unless the first word is a proper 
   ```
 
   In a function with a named result, a deferred closure that sets `err` when it is nil does the same job. Naming a result so that a deferred closure can change it "is always OK" `[crc #named-result-parameters]`.
-- **`database/sql`:** close `Rows` and check `rows.Err()` after the loop `[doc: database/sql]`. With a transaction, `defer tx.Rollback()` is safe after `Commit`, and its error can be ignored.
+- **`database/sql`:** `defer tx.Rollback()` is safe after `Commit`, and its error can be ignored.
 - **HTTP response bodies** are always closed. Read or discard the body if you want the connection reused.
 
 ## Reporting and logging
@@ -76,7 +76,7 @@ Error strings start with a lower-case letter, unless the first word is a proper 
 
 "Don't use panic for normal error handling" `[crc #dont-panic]`. `panic` is right in these cases:
 
-- **API misuse or an impossible state**, the kind a caller could only cause through a bug. `semaphore.NewWeighted` panics on a negative size, and the reflect package panics on misuse `[bp #when-to-panic]`. Values that may come from configuration are not misuse: a constructor that takes options returns an error for bad ones.
+- **API misuse or an impossible state**, the kind a caller could only cause through a bug. `semaphore.NewWeighted` panics on a negative size, and the reflect package panics on misuse `[bp #when-to-panic]`. A constructor or function that has an error result returns an error for bad options rather than panicking, because options often come from configuration `[house]`.
 - **A program that cannot start.** Failing during initialisation is fine `[eg #panic]`.
 - **`Must` functions** on input known to be valid in advance `[g #must-functions]`.
 - **Inside a parser or interpreter,** to unwind deep recursion with `recover`, as `encoding/json` and `text/template` do, provided "these panics are never allowed to escape across package boundaries" `[eg #recover]` `[bp #when-to-panic]` (Invariant 8).

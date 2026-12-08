@@ -52,7 +52,7 @@ The translated version has `user` export a `UserStore` interface with every meth
    ```
 4. **Is the interface the product?** That is, a protocol that many independent packages implement, such as `io.Writer`, `http.Handler`, `database/sql/driver.Driver`, `age.Recipient` or `upspin.StoreServer`. Then the producer defines it, in an implementation-free package if that avoids import cycles `[bp #interface-ownership-and-visibility]`.
 
-**Size.** "Interfaces with only one or two methods are common in Go code" `[eg #interfaces]`. A large interface with one implementation is a concrete type with extra steps, and every fake must implement all of it. At a plug-in point, keep the policy in your package and ask the plug-in for the minimum: a cache backend stores and returns values (`Get`, `Set`, `Delete`), while TTL and eviction order stay in the cache `[house]`.
+**Size.** "Interfaces with only one or two methods are common in Go code" `[eg #interfaces]`. A large interface with one implementation is a concrete type with extra steps, and every fake must implement all of it. At a plug-in point, keep the policy in your package and ask the plug-in only for the mechanism `[house]`.
 
 **Return concrete types** `[g #interfaces]`. `bufio.NewReader` returns `*bufio.Reader` and `os.Open` returns `*os.File`. Callers get every method and can still pass the value to anything that wants an `io.Reader`. New methods can be added later without breaking anyone `[crc #interfaces]`.
 
@@ -160,7 +160,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer db.Close() // committed transactions are durable; Close only releases resources
 	users := user.Open(db)
 	srv := &http.Server{
 		Addr:              cfg.Addr,

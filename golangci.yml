@@ -67,4 +67,5 @@ linters:
         - name: indent-error-flow
         - name: superfluous-else
         - name: context-as-argument
+          arguments: [{allowTypesBefore: "*testing.T,testing.TB"}]
         - name: dot-imports
