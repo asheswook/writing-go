@@ -1,0 +1,24 @@
+# Testing
+
+- **Use plain `testing`.**
+  - Google bans assertion libraries and third-party test frameworks in its own codebase (Google decisions `#assertion-libraries`, `#use-package-testing`) [src]. CRC only asks that helpers "produce useful error messages" (CRC `#useful-test-failures`) [src].
+  - **[house]:** we follow Google. In a repository that already uses testify, consistency within that repository takes precedence.
+- **Failure messages:** write `Func(input) = got, want want`, with got before want (CRC `#useful-test-failures`, Google decisions `#got-before-want`) [src]. Label every diff with `(-want +got)`.
+- **Comparison.** Use `==` for comparable values. For structured values use `github.com/google/go-cmp/cmp` (`cmp.Diff(want, got)`), in tests only.
+  - Do not use `reflect.DeepEqual` for equality checks. It is sensitive to unexported fields (Google decisions `#equality-comparison-and-diffs`) [src].
+- **Error versus Fatal.**
+  - Report a mismatch with `t.Error` and keep going (Google decisions `#keep-going`, BP `#terror-vs-tfatal`) [src].
+  - Use `t.Fatal` when setup fails, or when continuing would be meaningless. Inside a subtest, `t.Fatal` ends only that subtest.
+  - Never call `t.Fatal` from a goroutine other than the test's own (Google BP `#dont-call-tfatal-from-separate-goroutines`) [src].
+- **Helpers** take `t testing.TB` and call `t.Helper()`.
+- **Table-driven tests** fit when several cases run the same steps on different data (Google decisions `#table-driven-tests`) [src]. Once rows start carrying setup functions, check functions and mode flags, write separate tests instead **[house]**.
+- **Prefer the real thing to a fake, and a fake to a mock.**
+  - Real dependencies: `httptest.NewServer`, `t.TempDir()`, `fstest.MapFS`, an in-memory or containerised database (Google BP `#use-real-transports`; CRC `#interfaces`) [src].
+  - Otherwise write a small hand-written fake behind an interface the consumer declares.
+  - Do not use generated mocks or expectation DSLs (gomock, testify/mock) **[house]**. They check which calls were made rather than what happened, and they break on refactors.
+- **Time.** Inject a `now func() time.Time` field, or use `testing/synctest` (generally available in Go ≥ 1.25). Do not create a `Clock` interface for this alone **[house]**.
+- **Context.** Use `t.Context()` (Go ≥ 1.24). It is cancelled *before* `t.Cleanup` functions run, so do not use it inside a cleanup [src: `go doc testing.T.Context`].
+- **Benchmarks.** Use `for b.Loop()` (Go ≥ 1.24) for new benchmarks. Benchmarks that size fixtures from `b.N` need restructuring before you convert them.
+- **Golden files** live under `testdata/`, which the go tool ignores (`go help packages`) [src]. Regenerating them with an `-update` flag is a convention, and the test defines that flag itself.
+- **Examples.** New packages should include a runnable `Example` or a test that shows a complete call sequence (CRC `#examples`) [src].
+- **Determinism in crypto tests.** In Go ≥ 1.26, key generation ignores the `random` parameter. Use `testing/cryptotest.SetGlobalRandom` instead (go1.26 release notes) [src].

@@ -1,0 +1,37 @@
+# Errors
+
+- **Errors are values. Return them and handle them.**
+  - Do not throw an error away with `_` (CRC `#handle-errors`) [src].
+  - If ignoring an error really is right, add a comment saying why that is safe (Google decisions `#handle-errors`) [src].
+- **Put the error last, and keep it out of band.** Do not signal failure with `-1`, `""` or `nil`. Return an `error`, or a `bool` when no explanation is needed (CRC `#in-band-errors`) [src].
+- **Keep the happy path at the left margin** (CRC `#indent-error-flow`; Effective Go `#if`) [src]. Return early on errors, and drop the `else` after a branch that returns.
+- **Error strings.**
+  - Start lower case, unless the string begins with a proper noun, an acronym or an exported name. Do not end with punctuation (CRC `#error-strings`, Google decisions `#error-strings`) [src].
+  - Name the origin when that helps the reader, as in `image: unknown format` (Effective Go `#errors`) [src].
+- **Add information, not noise** (Google BP `#adding-information-to-errors`) [src]:
+  - Leave out "failed to", "couldn't", "unable to" and other stop words. Uber's guide says the same.
+  - Do not repeat what the inner error already says. For example, `os` errors already include the path.
+  - If all you would add is that something failed, `return err` instead.
+- **Choose `%w` or `%v` on purpose** (Google BP `#adding-information-to-errors`) [src].
+  - **`%w`** keeps the cause visible to `errors.Is` and `errors.As`, which makes it part of your API. Use it when callers should be able to inspect the cause, and document and test that.
+  - **`%v`** is for annotation only. Use it at system boundaries (RPC, IPC, storage), where domain errors get translated, and when the cause is an implementation detail.
+- **Where `%w` goes.** Put it at the end: `"... : %w"`. A sentinel can go first: `fmt.Errorf("%w: bad header: %v", ErrParse, err)` (Google BP `#placement-of-w-in-errors`) [src].
+- **Three kinds of error are enough.**
+  - An opaque error, which is the default.
+  - A sentinel (`var ErrNotFound = errors.New(...)`) for a condition callers branch on.
+  - A type (`type ParseError struct{...}`) when callers need data from the error.
+  - Do not build exception hierarchies. Turning an error into an HTTP or RPC status is the job of the edge that reports it, in one `switch` **[house]**.
+  - Exemplars:
+    - The stdlib has `io.EOF`, `fs.ErrNotExist` and `*fs.PathError`, and no base error type.
+    - age has one sentinel, `ErrIncorrectIdentity`, and one error type, `NoIdentityMatchError`.
+- **Exported functions return `error`, not a concrete error type.** A typed nil pointer stored in an interface is not `== nil` (Google decisions `#returning-errors`) [src].
+  - Match with `errors.Is`, and with `errors.As` or `errors.AsType[T]` (Go ≥ 1.26). Do not use `==` or a type assertion, because wrapping breaks both [src: `errors` package docs].
+  - `err == sql.ErrNoRows` straight after `Row.Scan` is safe because the docs document it.
+- **Report an error in one place** (Google BP `#logging-errors`: "usually better not to log it yourself") [src]. If you log it, handle it there and do not also return it. Logging and returning leaves one failure in the log at every level.
+- **Don't panic for normal errors** (CRC `#dont-panic`) [src]. `panic` is right in these cases:
+  - Programmer error or API misuse. The stdlib does this, for example `semaphore.NewWeighted` with a negative n (Google BP `#when-to-panic`).
+  - A program that cannot start. Failing during initialisation is fine (Effective Go `#panic`).
+  - `Must` functions on constant input, as in a package-level `regexp.MustCompile` (Google decisions `#must-functions`).
+  - Panic and recover used internally to unwind deep recursion in a parser, as long as "these panics are never allowed to escape across package boundaries" (Effective Go `#recover`, Google BP `#when-to-panic`).
+- **Join errors when several failures matter:** `errors.Join` (Go ≥ 1.20) [src].
+- **Do not hide error handling.** `Try(func)`, `Result[T]` types, and `Must` wrappers around ordinary fallible calls make failure paths harder to see. They are not used **[house]**.

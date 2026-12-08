@@ -1,0 +1,23 @@
+# Concurrency
+
+- **Write synchronous functions.** "Prefer synchronous functions… If callers need more concurrency, they can add it easily" (CRC `#synchronous-functions`) [src]. Write `Fetch(ctx, url) (*Response, error)`. Do not write `FetchAsync`, a version that returns a channel, or one that takes a callback.
+- **Every goroutine has an owner who waits for it.** "Make it clear when - or whether - they exit" (CRC `#goroutine-lifetimes`). Keep synchronization inside one function's scope and move the logic into synchronous functions (Google decisions `#goroutine-lifetimes`) [src].
+  - A blocking `Run(ctx) error` makes its lifetime visible. A `Start()` that launches a loop and returns does not **[house]**.
+  - **The other choice is right when** a long-lived background worker, such as a pool reaper or a cache expiry loop, is started by a constructor that documents it. That type needs a `Close` that stops the worker and waits for it.
+  - Go 1.26 can detect leaks of this kind with the goroutine leak profile experiment (`GOEXPERIMENT=goroutineleakprofile`).
+- **Tools, smallest first** [house selection; behaviour from package docs]:
+  - `sync.WaitGroup.Go` (Go ≥ 1.25) for simple fan-out. The function passed to it "must not panic."
+  - `errgroup.Group` or `errgroup.WithContext` when the first error should cancel the rest. `SetLimit(k)` gives "N tasks, at most k in flight" without a worker pool type. The zero `Group` is valid.
+  - `singleflight.Group` to collapse duplicate concurrent calls.
+  - `semaphore.Weighted` for weighted limits.
+  - Do not write `WorkerPool`, `Executor` or `Future[T]` types on top of these **[house]**.
+- **Mutexes protect state; channels transfer ownership or signal.** "This approach can be taken too far. Reference counts may be best done by putting a mutex around an integer variable" (Effective Go `#sharing`) [src]. Do not wrap a map in a goroutine and a channel just to avoid a mutex **[house]**. Put the mutex directly above the fields it guards **[house]**.
+- **`context.Context`.**
+  - It is the first parameter of anything that blocks, does I/O, or may be cancelled (CRC `#contexts`, Google decisions `#contexts`) [src].
+  - Do not store it in a struct. The exception is a method whose signature must match an existing interface (CRC `#contexts`) [src]. HTTP handlers get it from `r.Context()`, and tests from `t.Context()`.
+  - Do not create custom Context types. "There are no exceptions to this rule" (Google decisions `#custom-contexts`) [src].
+    - chi's `chi.Context` is routing state. It is stored with `context.WithValue` and read through `chi.RouteContext(ctx)`, so it does not replace `context.Context`.
+  - `ctx.Value` is for request-scoped data that crosses API boundaries, such as trace IDs. It does not replace a parameter ([context package docs](https://pkg.go.dev/context)) [src].
+  - Useful helpers, Go ≥ 1.20/1.21: `WithCancelCause`, `WithTimeoutCause`, `WithoutCancel` for work that must outlive the request, and `AfterFunc`.
+- **Document the lock order when there is more than one lock.** nats-server keeps it in `locksordering.txt` **[house; exemplar]**.
+- **Run tests with `-race`** **[house]**.
