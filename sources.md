@@ -1,56 +1,95 @@
 # Sources
 
-All sources were fetched on 2026-12-08. Anchors are the real `id` attributes of each page.
+Checked on 2026-12-08. Anchors are the actual `id` attributes on each page.
 
 ## Primary
 
-- [Go specification](https://go.dev/ref/spec) and [release notes](https://go.dev/doc/devel/release)
-- [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments): "a laundry list of common style issues… a supplement to Effective Go"
-- [Go Test Comments](https://go.dev/wiki/TestComments)
-- [Google Go Style Guide](https://google.github.io/styleguide/go/): Guide (canonical), Decisions (normative), Best Practices (not canonical)
-- [Effective Go](https://go.dev/doc/effective_go): "not actively updated" (see [principles.md](principles.md))
+| Tag | Source |
+|---|---|
+| `[doc]` | [Go spec](https://go.dev/ref/spec), [release notes](https://go.dev/doc/devel/release), package documentation on pkg.go.dev |
+| `[crc]` | [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments): "a laundry list of common style issues… a supplement to Effective Go" |
+| `[tc]` | [Go Test Comments](https://go.dev/wiki/TestComments) |
+| `[g]` | [Google Go Style Guide](https://google.github.io/styleguide/go/): [Guide](https://google.github.io/styleguide/go/guide) (canonical) and [Decisions](https://google.github.io/styleguide/go/decisions) (normative) |
+| `[bp]` | Google [Best Practices](https://google.github.io/styleguide/go/best-practices) (not canonical) |
+| `[eg]` | [Effective Go](https://go.dev/doc/effective_go) (not actively updated) |
+
+Also used:
 - [Go Doc Comments](https://go.dev/doc/comment)
 - [Organizing a Go module](https://go.dev/doc/modules/layout)
-- Go blog: [Package names](https://go.dev/blog/package-names), [Errors are values](https://go.dev/blog/errors-are-values), [Working with Errors in Go 1.13](https://go.dev/blog/go1.13-errors), [When To Use Generics](https://go.dev/blog/when-generics)
-- [Go FAQ, testing frameworks](https://go.dev/doc/faq#testing_framework)
+- Go blog posts:
+  - [Package names](https://go.dev/blog/package-names)
+  - [Errors are values](https://go.dev/blog/errors-are-values)
+  - [Working with Errors in Go 1.13](https://go.dev/blog/go1.13-errors)
+  - [When To Use Generics](https://go.dev/blog/when-generics)
+- [Go FAQ on testing frameworks](https://go.dev/doc/faq#testing_framework)
 
-## Secondary
+Secondary:
+- [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md). It recommends compile-time interface checks, which Effective Go discourages.
+- [JetBrains go-modern-guidelines](https://github.com/JetBrains/go-modern-guidelines).
 
-- [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md). Used here only for the "failed to" wording and "handle errors once". It disagrees with Effective Go on compile-time interface checks.
-- [JetBrains go-modern-guidelines](https://github.com/JetBrains/go-modern-guidelines) (see [modern.md](modern.md)).
+## Where we are stricter
 
-## Exemplar repositories
+These are the places where this guide asks for more than its sources require, and why. Everything else either follows a source or is a default with an exception stated next to it.
 
-Each entry lists what to look at. Line numbers change over time, so start from the named file.
+| Rule | Sources say | We say | Why |
+|---|---|---|---|
+| Returning interfaces | Google Decisions allow "command, chaining, factory, and strategy patterns" | These need a stated reason | Translated code reaches for exactly these patterns first |
+| Breaking an import cycle with an interface | Google lists this as valid, with a caution | Treat the caution as the main point | Usually it means two packages are one, or a type is on the wrong side |
+| Package layout by layer, DI containers, stream helpers | No position | Lean against all three, with exceptions | The main sources of Java-shaped Go |
+| Interfaces in exported signatures | Keep interfaces unexported if used only internally | Once one appears in an exported signature, export it or use a func | An unexported type in an exported signature can't be named or documented |
+| Assertion libraries | Test Comments: avoid. Google: banned | Avoid, but follow the repository if it already uses testify | Widely used in good projects (pebble, bbolt, raft) |
+| Context errors through `%v` boundaries | `%v` at system boundaries | Cancellation stays inspectable | Callers need it to tell cancellation from failure |
+
+## Exemplars
+
+What each project shows, and where it departs from this guide. Line numbers move, so start from the named file.
 
 - **Standard library** (`io`, `bufio`, `net/http`, `database/sql`, `encoding/json`, `context`)
-  - Small interfaces declared where they are consumed, concrete return types, zero values that work as-is.
-  - `database/sql.DB` is one concrete type that sits in front of many drivers. The `driver` package defines the protocol interfaces, an example of "interface is the product".
+  - Small interfaces where they are consumed, concrete return types, and zero values that work.
+  - `database/sql.DB` is one concrete type in front of many drivers. The `driver` package is "interface is the product".
+  - Departs:
+    - `io.EOF` is compared with `==` by design.
+    - About 190 test files use `reflect.DeepEqual`.
+    - `sha256.New` returns `hash.Hash`; newer packages such as `crypto/sha3` return concrete types.
 - **golang.org/x/sync**
-  - errgroup: one type. "A zero Group is valid". The doc comment explains why panics are not propagated.
-  - singleflight: a lazily initialised map, so the zero value works.
-  - semaphore: needs `NewWeighted(n)` because its zero value is useless, and panics on a negative n, which is API misuse.
+  - errgroup: one type, a usable zero value, and a comment explaining why panics are not propagated.
+  - singleflight: a lazily initialised map.
+  - semaphore: needs `NewWeighted` because its zero value has size 0, and panics on misuse.
 - **upspin**
-  - Top-level packages are nouns: `access`, `bind`, `dir`, `store`, `key`, `pack`. Implementations live under them, for example `store/{inprocess,remote,server}`.
-  - Central interfaces such as `StoreServer` and `DirServer` live in package `upspin` ("global interfaces… for the components of the system"). These interfaces are the protocol and have many implementations, so they follow the "interface is the product" exception. They are not a counterexample to consumer-side interfaces.
-  - It also has a `serverutil` package, a `…util` name used as part of a longer name.
+  - Top-level packages are nouns, with implementations under them (`store/inprocess`, `store/remote`).
+  - Protocol interfaces live in package `upspin` because the interface is the product, so `inprocess.New()` returns `upspin.StoreServer`.
+  - Departs: a project-wide `errors.Error{Kind, …}` type used by 90+ files, and a `serverutil` package.
 - **tailscale**
-  - No DI framework in `go.mod`. `tsd.System` is a hand-written registry of concrete subsystems, and only binaries import it.
-  - `tsnet.Server` has no `New`. "Its exported fields may be changed until the first method call", and its zero defaults are documented.
-  - It uses functional options only where options are rare, for example `ListenFunnel(..., opts ...FunnelOption)`.
+  - No DI framework.
+  - `tsnet.Server` has no `New`, and "its exported fields may be changed until the first method call".
+  - Functional options only where options are rare.
+  - Departs:
+    - `tsd.System` is a run-time registry: `Set(any)` type-switches, and `Get` panics when unset.
+    - `tstime.Clock` interface.
+    - `util/must`, used mostly in `cmd/` and tests.
+    - Error strings often start with "failed to".
 - **FiloSottile/age**
-  - The API is mostly functions: `Encrypt`, `Decrypt`, `Parse*`.
-  - Two one-method interfaces, `Recipient` and `Identity`, are defined by the producer because they are the plugin point. Their doc comments state the error contract.
+  - The API is mostly functions.
+  - Two one-method protocol interfaces, `Recipient` and `Identity`, document their error contract.
+  - One sentinel and one error type.
 - **etcd-io/bbolt**
   - "Only a few types… DB, Bucket, Tx, and Cursor."
-  - `Open(path, mode, *Options)`: nil options means defaults.
+  - `Open(path, mode, *Options)`, where nil means defaults.
+  - Departs: several internal packages. The few-types quote is about types, not packages.
+  - Uses testify.
 - **cockroachdb/pebble**
-  - Long contractual doc comments, for example "It is always valid to pass a nil *Options".
-  - `REQUIRES:` and `NB:` markers, and invariant comments on fields.
+  - Contractual doc comments ("always valid to pass a nil *Options").
+  - `REQUIRES:` and `NB:` markers.
+  - Uses testify and an `internal/base` package.
 - **go-chi/chi**
-  - Built on `http.Handler`, with middleware of the form `func(http.Handler) http.Handler`.
-  - Its `chi.Context` holds routing state, stored inside the standard `context.Context`. It does not replace that context.
+  - Built on `http.Handler`.
+  - Middleware is `func(http.Handler) http.Handler`.
+  - `chi.Context` lives inside the standard context.
+  - Departs: `Router` is a 21-method interface with one implementation.
+- **hashicorp/raft**
+  - `Apply` returns an `ApplyFuture`. The result is consumed later by another party, a legitimate use of a future.
+  - Uses testify.
 - **nats-io/nats-server**
-  - A flat `package server`, with lock ordering documented in `locksordering.txt`.
-  - Its files of 7,000–15,000 lines go against Google BP `#package-size`. Cite it for flatness and lock documentation, not for file size.
-- **miekg/dns, hashicorp/raft**: protocol implementations. Not yet reviewed for this guide.
+  - Flat `package server`, with lock order documented in `locksordering.txt`.
+  - Departs: files of 7,000–15,000 lines, which Google Best Practices advises against.
+- **miekg/dns**: not reviewed for this guide.

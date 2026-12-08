@@ -1,0 +1,61 @@
+# Tripwires for the habits described in this guide. Checked against golangci-lint v2.15.0.
+#
+# A finding means "take a second look", not "this is wrong". When the flagged
+# code is a deliberate choice, keep it and say why:
+#
+#   //nolint:ireturn // picks an implementation at run time
+#
+# Copy to .golangci.yml in a project and adjust depguard per project.
+version: "2"
+
+linters:
+  default: standard      # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - ireturn            # function returns an interface
+    - interfacebloat     # interface with many methods
+    - containedctx       # context.Context stored in a struct
+    - gochecknoinits     # init() functions
+    - errorlint          # == or type assertion where wrapping is involved
+    - errname            # ErrX / XError naming
+    - depguard           # DI containers, stream helpers, mock generators
+    - revive             # names, error strings, error flow
+  settings:
+    ireturn:
+      allow: [anon, error, empty, stdlib, generic]
+    interfacebloat:
+      max: 5
+    errorlint:
+      errorf: false      # %v in fmt.Errorf is a legitimate choice (errors.md, Wrapping)
+    depguard:
+      rules:
+        wiring:
+          deny:
+            - pkg: go.uber.org/fx
+              desc: wire dependencies in main (design.md, Construction)
+            - pkg: go.uber.org/dig
+              desc: wire dependencies in main (design.md, Construction)
+            - pkg: github.com/google/wire
+              desc: wire dependencies in main (design.md, Construction)
+        loops:
+          deny:
+            - pkg: github.com/samber/lo
+              desc: write the loop (design.md, Generics, iterators and loops)
+        mocks:
+          deny:
+            - pkg: go.uber.org/mock
+              desc: real dependency or hand-written fake (testing.md, Dependencies)
+            - pkg: github.com/golang/mock
+              desc: real dependency or hand-written fake (testing.md, Dependencies)
+            - pkg: github.com/stretchr/testify/mock
+              desc: real dependency or hand-written fake (testing.md, Dependencies)
+    revive:
+      rules:
+        - name: package-naming
+        - name: var-naming
+        - name: receiver-naming
+        - name: error-strings
+        - name: error-naming
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: context-as-argument
+        - name: dot-imports
