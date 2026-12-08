@@ -96,7 +96,7 @@ When you edit code written in another style, new code can follow this guide with
 | [errors.md](errors.md) | Wrapping, kinds of error, inspection, cleanup, logging, panic |
 | [concurrency.md](concurrency.md) | Goroutine lifetimes, limiting, channels, context, timeouts |
 | [testing.md](testing.md) | Real dependencies versus fakes, comparisons, time, determinism |
-| [conventions.md](conventions.md) | Mechanical naming and formatting rules, each with its enforcing tool |
+| [conventions.md](conventions.md) | Mechanical naming and layout rules that need review (tool-enforced ones are listed by linter) |
 | [modern.md](modern.md) | Language and library features, by Go version |
 | [tooling.md](tooling.md) and [golangci.yml](golangci.yml) | Baseline tools, `go fix` policy, optional tripwires |
 | [sources.md](sources.md) | Sources, places where we are stricter than they are, and exemplar repositories |

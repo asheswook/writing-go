@@ -92,4 +92,4 @@ Worker-pool, executor and future types layered on top of these are rarely needed
 
 ## Timeouts at the edges
 
-The zero `http.Client` and `http.Server` have no timeouts; set them `[house]`.
+`http.Client` and `http.Server` default to no timeouts; set them `[house]`.

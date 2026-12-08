@@ -62,7 +62,7 @@ Models: Sonnet 5.5 and GPT-6.2 Sol, with 2 samples per cell. Tasks: a generic ca
   - **Bounded shutdown (u3):** unbounded in Sonnet v1 2/2, B 2/2, none 1/2, v2 0/2.
   - **Doc comments:** 14–17 missing exported docs per Sol run under none and B; 0 under v1 and v2.
   - **Unchecked errors** (shipped config, errcheck, Sonnet): none 45, B 25, v1 8, v2 5.
-  - **Exported interfaces in exported signatures:** no run in any arm had the defect in round 2; the round-1 finding did not replicate. Kept because `iface` enforces it at no cost.
+  - **Unexported interfaces in exported signatures:** no run in any arm had the defect in round 2; the round-1 finding did not replicate. Kept because `iface` enforces it at no cost.
   - **Sleep-based tests:** 11–13 in every Sonnet arm, and the guides made no difference here. This was the main gap left in v2.
 - Effects of the v1→v2 additions that came from self-reported gaps: every run in both rounds, controls included, already set `ReadHeaderTimeout`, `MaxBytesReader` and `NotifyContext`, checked `rows.Err`, and used a `run` function. **These sections had no measurable effect.** In v2.3 they were cut to one or two lines each.
 

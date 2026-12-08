@@ -160,7 +160,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close() // committed transactions are durable; Close only releases resources
+	defer db.Close() // for *sql.DB: committed transactions are durable; Close only releases resources
 	users := user.Open(db)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
