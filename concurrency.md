@@ -83,7 +83,7 @@ Worker-pool, executor and future types layered on top of these are rarely needed
 
 ## Context
 
-- **Invariant 4:** a function that takes a Context takes it first. Functions that make network, RPC or database calls take one `[crc #contexts]` `[g #contexts]`. Beyond that, "err on the side of passing a Context" for anything that can block for a time the caller can observe. `io.Reader.Read` and `os.ReadFile` show that local I/O often doesn't. A short mutex wait is not a reason to add one.
+- **Invariant 4:** a function that takes a Context takes it first. A function that starts a network, RPC or database call on a caller's behalf takes one, except lifecycle methods such as `Serve` and `Close` `[crc #contexts]` `[g #contexts]`. Beyond that, "err on the side of passing a Context" for anything that can block for a time the caller can observe. `io.Reader.Read` and `os.ReadFile` show that local I/O often doesn't. A short mutex wait is not a reason to add one.
 - **Invariant 4 (cont.):** don't store a Context in a struct. The exception is a method whose signature must match an existing interface `[crc #contexts]`. HTTP handlers use `r.Context()`, and tests use `t.Context()`. Closing over a ctx to build `http.Server.BaseContext` is configuration, not storage.
 - **Invariant 5:** don't create custom Context types `[g #custom-contexts]`. chi's `chi.Context` is routing state kept *inside* a standard `context.Context` and read back with `chi.RouteContext(ctx)`. It does not replace the standard type.
 - `ctx.Value` is for request-scoped data that crosses API boundaries, such as trace IDs. It is not a way to pass parameters `[doc: context]`.

@@ -21,7 +21,8 @@ linters:
     - revive             # names, error strings, error flow
     - iface              # unexported interface in an exported signature
   exclusions:
-    presets: [std-error-handling]   # read-path Close, Body.Close etc. (errors.md, Cleanup and Close)
+    presets: [std-error-handling]   # silences errcheck on ALL Close/Flush/print calls, incl. write paths;
+                                    # check write-path Close in review (errors.md, Cleanup and Close)
   settings:
     errcheck:
       exclude-functions: ["(*database/sql.Tx).Rollback"]   # safe after Commit

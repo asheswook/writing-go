@@ -137,7 +137,7 @@ Builder chains (`NewX().WithA().Build()`) answer Java's positional constructors.
 - an unexported field that tests in the same package set,
 - testing through the real implementation.
 
-Exported hooks that exist only so tests can reach in (`Options.sleep`, a `SetTestMode`) become API you must support. **The other choice is right** when callers outside the package also need the knob. An exported field where nil means the default is then a normal API: `tls.Config.Time` ("If Time is nil, TLS uses time.Now") and `x509.VerifyOptions.CurrentTime`.
+Exported hooks that exist only so tests can reach in (`Options.Sleep`, a `SetTestMode`) become API you must support. **The other choice is right** when callers outside the package also need the knob. An exported field where nil means the default is then a normal API: `tls.Config.Time` ("If Time is nil, TLS uses time.Now") and `x509.VerifyOptions.CurrentTime`.
 
 **Wiring is passing arguments in `main`** `[house]`.
 

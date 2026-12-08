@@ -33,17 +33,17 @@ People and coding agents who learned another language write this by default, and
 
 ## Invariants
 
-These rules are about correctness, not taste, and each is worded narrowly enough to hold everywhere. Breaking one is a bug.
+These rules are about correctness, not taste. Breaking one is a bug.
 
 1. An `error` is handled, returned, or deliberately discarded. A discard needs a comment saying why it is safe, except for the cleanup calls listed in [errors.md](errors.md#cleanup-and-close) (for example read-path `Close`, `resp.Body.Close`, `tx.Rollback` after `Commit`). `[crc #handle-errors]` `[g #handle-errors]`
 2. Exported functions return the `error` interface, never a concrete error pointer type. A typed nil inside an interface is not `nil`. `[g #returning-errors]`
 3. You can say when every goroutine you start will exit, and something waits for it or is told when it exits. `[crc #goroutine-lifetimes]`, hardened by `[house]`
-4. A function that takes a `context.Context` takes it as the first parameter and does not store it in a struct. Functions that make network, RPC or database calls take one. `[crc #contexts]` `[g #contexts]`
+4. A function that takes a `context.Context` takes it as the first parameter and does not store it in a struct. A function that starts a network, RPC or database call on a caller's behalf takes one. Lifecycle methods such as `Serve` and `Close` are the exception. `[crc #contexts]` `[g #contexts]`
 5. Do not create custom Context types. `[g #custom-contexts]`
 6. After a shutdown signal, the program exits within a bound it chose, such as a timeout passed to `Shutdown` or a deadline on the drain. This is the job of `main`/`run`. Library calls such as `sql.DB.Close` may block, and the program bounds them from outside. `[house]`
 7. `t.Fatal`, `t.FailNow` and `t.SkipNow` are called only from the goroutine running the test. `[doc: testing]`
 8. A panic used for control flow inside a package, as parsers do, never escapes that package. Panics that report API misuse are allowed; see [errors.md](errors.md#panic). `[eg #recover]` `[bp #when-to-panic]`
-9. Within a process, when the caller's context is done, the error you return satisfies `errors.Is(err, ctx.Err())`. Do not hide cancellation behind `%v`. RPC boundaries translate it into their own status. `[house]`
+9. When an operation stops because the caller's context ended, the error it returns satisfies `errors.Is(err, ctx.Err())`. Do not hide cancellation behind `%v`. RPC boundaries translate it into their own status. `[house]`
 10. Keys, tokens and anything secret come from `crypto/rand`, never `math/rand`. `[crc #crypto-rand]`
 
 ## Rule types and tags

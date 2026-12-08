@@ -18,7 +18,7 @@ Use this procedure whenever you pass an error upward `[bp #adding-information-to
 3. **Choose `%w` or `%v`:**
    - **`%w`** when callers should be able to inspect the cause with `errors.Is` or `errors.As`. The cause then becomes part of your API, so document it and test it.
    - **`%v`** when the cause is an implementation detail whose text helps but whose identity you don't want to commit to. This applies especially at system boundaries (RPC, IPC, storage), where you translate domain errors into your own canonical set.
-      - **Exception:** cancellation must remain visible (Invariant 9). Even when you use `%v` for a driver error, return an error that satisfies `errors.Is(err, ctx.Err())` when the caller's context is done. For example, check `if ctx.Err() != nil { return fmt.Errorf("save order: %w", ctx.Err()) }` before translating.
+      - **Exception:** cancellation must remain visible (Invariant 9). Even when you use `%v` for a driver error, if the operation stopped because the caller's context ended, return an error that satisfies `errors.Is(err, ctx.Err())`. For example, check `if ctx.Err() != nil { return fmt.Errorf("save order: %w", ctx.Err()) }` before translating.
 4. **Placement:** put `%w` at the end (`"...: %w"`). A sentinel may go first: `fmt.Errorf("%w: bad header %q", ErrParse, h)` `[bp #placement-of-w-in-errors]`.
 
 **Who adds which prefix** `[house]`. A package that crosses a boundary, such as a storage or client package, may name itself as the origin (`sqlite: ...`) `[eg #errors]`. Each caller above it adds only the operation it was performing. If a prefix repeats in a chain, one layer is redundant and should drop it.

@@ -14,7 +14,7 @@ A codebase with a handful of reasoned `nolint` comments is in good shape. One th
 - `go vet ./...`.
 - `go test -race ./...`.
 - `govulncheck ./...`.
-- **golangci-lint** with the `standard` set (`errcheck`, `govet`, `ineffassign`, `staticcheck`, `unused`) and the `std-error-handling` exclusion preset, so that read-path `Close` and similar calls are not flagged. These linters find real bugs. Among the exemplars, bbolt enables all of them; nats-server and raft enable subsets.
+- **golangci-lint** with the `standard` set (`errcheck`, `govet`, `ineffassign`, `staticcheck`, `unused`) and the `std-error-handling` exclusion preset. The preset silences `errcheck` on every `Close`, `Flush` and print call, write paths included, so a checked write-path `Close` has to be enforced in review. These linters find real bugs. Among the exemplars, bbolt enables all of them; nats-server and raft enable subsets.
 
 ## `go fix` policy
 
@@ -56,5 +56,6 @@ These habits get past every linter above:
 - goroutines nobody waits for
 - a `Start()` with no `Close`
 - unbounded shutdown
+- an unchecked `Close` or `Flush` on a write path (the `std-error-handling` preset hides it)
 
 Most of this guide is about these habits. They are caught by an author who understands the direction and by a reviewer reading the diff with the questions in [README.md](README.md).
