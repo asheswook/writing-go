@@ -31,7 +31,7 @@ Checked on 2026-12-08 against `api/go1.N.txt` in the Go source tree and the rele
 | 1.24 | `strings.Lines`/`SplitSeq`/`FieldsSeq` (and `bytes` equivalents); `T.Context`, `B.Loop`, `T.Chdir`; JSON `omitzero`; `os.Root`; `crypto/rand.Text`; `runtime.AddCleanup`, `weak` | `omitzero` calls `IsZero()` when the type has one, and omits a zero `time.Time`. Prefer `AddCleanup` over `SetFinalizer` |
 | 1.25 | `sync.WaitGroup.Go`; `testing/synctest` GA; container-aware GOMAXPROCS | The function passed to `wg.Go` must not panic |
 | 1.26 | `errors.AsType[E]`; `slog.NewMultiHandler`; `bytes.Buffer.Peek`; `go fix` hosts the modernizers | Crypto key generation ignores its `random` argument. For deterministic tests use `testing/cryptotest.SetGlobalRandom` |
-| 1.27 | `encoding/json/v2` GA (it was experimental in 1.25–1.26); `uuid`; `strings`/`bytes.CutLast`; `URL.Clone`; goroutine leak profile | json/v2: use it in new code. Don't migrate v1 code without a test of the wire output |
+| 1.27 | `encoding/json/v2` GA (it was experimental in 1.25–1.26); `uuid`; `strings`/`bytes.CutLast`; `URL.Clone`; goroutine leak profile | Release notes: "users are not required to migrate". `[house]`: prefer it in new code; don't migrate v1 code without a test of the wire output |
 
 ## Using modernizer lists
 

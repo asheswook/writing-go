@@ -4,7 +4,7 @@ Go treats failure as an ordinary value that the caller inspects. Most of what ma
 
 ## Handling
 
-- **Invariant: handle, return, or justify.** "Do not discard errors using _ variables" `[crc #handle-errors]`. In the rare case where ignoring an error is right, add a comment that explains why it is safe `[g #handle-errors]`.
+- **Invariant 1: handle, return, or justify.** "Do not discard errors using _ variables" `[crc #handle-errors]`. In the rare case where ignoring an error is right, add a comment that explains why it is safe `[g #handle-errors]`. The cleanup calls in [Cleanup and Close](#cleanup-and-close) are the standing exception.
 - **Errors go last, out of band.** Don't signal failure with `-1`, `""` or `nil`. Return an `error`, or a `bool` when no explanation is needed `[crc #in-band-errors]`.
 - **Keep the happy path at the left margin.** Return early on errors. Don't write `else` after a branch that returns `[crc #indent-error-flow]` `[eg #if]`.
 - **Keep failure visible** `[house]`. Helpers that hide `if err != nil` make code shorter and failure paths harder to see. That includes `Try(func)`, `Result[T]` and `Must` wrappers around ordinary fallible calls. **The other choice is right** for `Must` on input known to be valid at program start, such as `regexp.MustCompile` on a constant `[g #must-functions]`, and in tests and `main` packages. tailscale's `util/must` is used almost entirely there.
@@ -18,7 +18,7 @@ Use this procedure whenever you pass an error upward `[bp #adding-information-to
 3. **Choose `%w` or `%v`:**
    - **`%w`** when callers should be able to inspect the cause with `errors.Is` or `errors.As`. The cause then becomes part of your API, so document it and test it.
    - **`%v`** when the cause is an implementation detail whose text helps but whose identity you don't want to commit to. This applies especially at system boundaries (RPC, IPC, storage), where you translate domain errors into your own canonical set.
-   - **Exception:** cancellation must remain visible. Even when you use `%v` for a driver error, a `context.Canceled` or `context.DeadlineExceeded` underneath must still satisfy `errors.Is`. Either check `ctx.Err()` and return it (wrapped with `%w`), or wrap with `%w` (Invariant 9).
+      - **Exception:** cancellation must remain visible (Invariant 9). Even when you use `%v` for a driver error, return an error that satisfies `errors.Is(err, ctx.Err())` when the caller's context is done. For example, check `if ctx.Err() != nil { return fmt.Errorf("save order: %w", ctx.Err()) }` before translating.
 4. **Placement:** put `%w` at the end (`"...: %w"`). A sentinel may go first: `fmt.Errorf("%w: bad header %q", ErrParse, h)` `[bp #placement-of-w-in-errors]`.
 
 **Who adds which prefix** `[house]`. A package that crosses a boundary, such as a storage or client package, may name itself as the origin (`sqlite: ...`) `[eg #errors]`. Each caller above it adds only the operation it was performing. If a prefix repeats in a chain, one layer is redundant and should drop it.
@@ -41,15 +41,17 @@ Error strings start with a lower-case letter, unless the first word is a proper 
 
 **When the other choice is right.** A package whose callers really do need a machine-readable code (an RPC status, a SQLSTATE, an operation kind) should have one error type that carries it. upspin's `errors.Error{Kind, Op, …}`, used across the codebase, is a deliberate design of this kind.
 
-**Exported functions return `error`**, not a concrete error type. A typed nil pointer stored in an interface is not `== nil` `[g #returning-errors]`.
+**Invariant 2: exported functions return `error`**, not a concrete error type. A typed nil pointer stored in an interface is not `== nil` `[g #returning-errors]`.
 
 ## Inspecting
 
 - **Use `errors.Is`** for sentinels, and **`errors.As`** or **`errors.AsType[T]`** (Go ≥ 1.26) for types, because wrapping breaks `==` and type assertions `[doc: errors]`.
-- **The exception is a producer that documents an unwrapped sentinel.** `io.Reader` "must return EOF itself, not an error wrapping EOF, because callers will test for EOF using ==" `[doc: io]`. Likewise `sql.ErrNoRows` from `Row.Scan`. Using `==` is correct there, and it is what the standard library does.
+- **The exception is a producer that documents an unwrapped sentinel.** `io.Reader` "must return EOF itself, not an error wrapping EOF, because callers will test for EOF using ==" `[doc: io]`. Using `==` is correct there, and it is what the standard library does. Elsewhere, for example `sql.ErrNoRows` (unwrapped in practice, but not promised), use `errors.Is`.
 - Don't compare error strings in code or in tests. Test the semantics with `errors.Is` or `errors.As`. Checking that a message *contains* something, such as a parameter name, is fine `[tc #test-error-semantics]`.
 
 ## Cleanup and Close
+
+`[house]`, following the stdlib (`os.WriteFile`) and the `std-error-handling` exclusions in golangci-lint.
 
 - **Read paths:** `defer f.Close()` with the error ignored is fine. Nothing that was read depends on the close succeeding.
 - **Write paths:** the `Close` error can mean data was lost, so check it. The stdlib pattern from `os.WriteFile`:
@@ -63,7 +65,7 @@ Error strings start with a lower-case letter, unless the first word is a proper 
   ```
 
   In a function with a named result, a deferred closure that sets `err` when it is nil does the same job. Naming a result so that a deferred closure can change it "is always OK" `[crc #named-result-parameters]`.
-- **`database/sql`:** close `Rows` and check `rows.Err()` after the loop. Use the `Context` variants (`QueryContext`, `ExecContext`). With a transaction, `defer tx.Rollback()` is safe after `Commit`.
+- **`database/sql`:** close `Rows` and check `rows.Err()` after the loop `[doc: database/sql]`. With a transaction, `defer tx.Rollback()` is safe after `Commit`, and its error can be ignored.
 - **HTTP response bodies** are always closed. Read or discard the body if you want the connection reused.
 
 ## Reporting and logging

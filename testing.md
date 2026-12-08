@@ -50,7 +50,7 @@ if diff := cmp.Diff(want, got); diff != "" {
 - Avoid assertion libraries `[tc #assert-libraries]`. Google bans them in its codebase `[g #assertion-libraries]`. **The other choice is right** when a repository already uses testify consistently. Consistency within the repository matters more than this preference.
 - Use `==` for comparable values. For structured values, prefer `cmp.Diff`/`cmp.Equal` (`github.com/google/go-cmp`, test-only) over `reflect.DeepEqual`, which "is sensitive to changes in unexported fields" `[tc #equality-comparison-and-diffs]`. Older code, including much of the standard library, uses `DeepEqual`. Don't rewrite it as part of unrelated changes.
 - Failure messages read `Func(input) = got, want want`, with got before want. Label diffs `(-want +got)` `[tc #got-before-want]` `[tc #print-diffs]`.
-- Report a mismatch with `t.Error` and keep going. Use `t.Fatal` when setup fails or continuing makes no sense `[tc #keep-going]`. **Invariant:** never call `t.Fatal` from a goroutine other than the test's own `[bp #dont-call-tfatal-from-separate-goroutines]`.
+- Report a mismatch with `t.Error` and keep going. Use `t.Fatal` when setup fails or continuing makes no sense `[tc #keep-going]`. **Invariant 7:** `FailNow` (and so `Fatal`) "must be called from the goroutine running the test" `[doc: testing]` `[bp #dont-call-tfatal-from-separate-goroutines]`.
 - Helpers take `t testing.TB` and call `t.Helper()` `[tc #mark-test-helpers]`.
 - Don't compare serialized bytes when the encoder doesn't promise stable output. Parse the result and compare semantically `[tc #compare-stable-results]`.
 
@@ -63,7 +63,7 @@ if diff := cmp.Diff(want, got); diff != "" {
 
 ## Time and determinism
 
-Go down this list and stop at the first option that works:
+`[house]`, combining `[doc: testing/synctest]` with exemplar practice. Go down this list and stop at the first option that works:
 
 1. **Pass the time as an argument**: `limiter.Allow(id, now)`. This is the simplest and fully deterministic.
 2. **Use an injected function field** (`now func() time.Time`), unexported and set by tests in the same package.

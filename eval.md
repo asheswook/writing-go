@@ -31,12 +31,18 @@ Models: Claude Sonnet 5.5 and GPT-6.2 Sol. Tasks: an orders service, a poller, a
 | Sol | 83 | 79 | 73 |
 | Sonnet | 77 | 71 | 61 |
 
-Each cell is one sample, so read these as direction, not measurement. Changes made in v2 because of this round:
+Each cell is one sample, so read these as direction, not measurement.
 
-- Interfaces in exported signatures (design.md).
-- Limiting tasks versus limiting operations (concurrency.md).
-- Cancellation surviving `%v` (errors.md).
-- synctest with in-memory transports (testing.md).
-- Bounded shutdown (README invariant 6).
-- Test seams kept out of exported APIs, separate types at external boundaries, exact arithmetic (design.md).
-- Timeouts, slog, `run()`, `Close` and `database/sql` (concurrency.md, errors.md).
+**Changes caused by defects in guided output**, meaning the guide's wording or its silence produced the problem:
+- Interfaces in exported signatures. v1's "unexported is the norm" led two guided runs to put unexported types in exported constructors.
+- Limiting tasks versus operations. v1 suggested `errgroup.SetLimit` where it does not fit.
+- Cancellation surviving `%v`. Two guided runs followed v1's "use `%v` at storage boundaries" and lost `context.Canceled`.
+- synctest with in-memory transports.
+
+**Added from self-reported gaps (unverified):** timeouts, slog, `run()`, `Close`/`database/sql`. All six runs, including the controls, already did these well. By rule 4 they are candidates for deletion if round 2 shows no effect.
+
+### Rules for later rounds
+- Include an arm with the previous guide version, so a change is measured against what it replaced.
+- Run at least two samples per cell.
+- Keep the raw blind-review output in the workspace.
+- Word budget: the guide must not grow between rounds without a measured defect to justify it. Agents asked for gaps will always report some.

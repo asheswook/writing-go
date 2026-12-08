@@ -19,7 +19,14 @@ linters:
     - errname            # ErrX / XError naming
     - depguard           # DI containers, stream helpers, mock generators
     - revive             # names, error strings, error flow
+    - iface              # unexported interface in an exported signature
+  exclusions:
+    presets: [std-error-handling]   # read-path Close, Body.Close etc. (errors.md, Cleanup and Close)
   settings:
+    errcheck:
+      exclude-functions: ["(*database/sql.Tx).Rollback"]   # safe after Commit
+    iface:
+      enable: [unexported]
     ireturn:
       allow: [anon, error, empty, stdlib, generic]
     interfacebloat:
@@ -51,6 +58,7 @@ linters:
     revive:
       rules:
         - name: package-naming
+          arguments: [{check-extra-bad-name: true}]
         - name: var-naming
         - name: receiver-naming
         - name: error-strings

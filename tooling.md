@@ -14,11 +14,11 @@ A codebase with a handful of reasoned `nolint` comments is in good shape. One th
 - `go vet ./...`.
 - `go test -race ./...`.
 - `govulncheck ./...`.
-- **golangci-lint** with the `standard` set: `errcheck`, `govet`, `ineffassign`, `staticcheck`, `unused`. These linters find real bugs, and nearly every project the guide cites as an exemplar (bbolt, nats-server, raft) enables them or a superset.
+- **golangci-lint** with the `standard` set (`errcheck`, `govet`, `ineffassign`, `staticcheck`, `unused`) and the `std-error-handling` exclusion preset, so that read-path `Close` and similar calls are not flagged. These linters find real bugs. Among the exemplars, bbolt enables all of them; nats-server and raft enable subsets.
 
 ## `go fix` policy
 
-Since Go 1.26, `go fix` hosts the modernize analyzers. Each fix is gated on the file's Go version [doc: `golang.org/x/tools/go/analysis/passes/modernize`]. Run `go tool fix help` to list the analyzers.
+Since Go 1.26, `go fix` hosts the modernize analyzers. Each fix is gated on the file's Go version (see [go.dev/blog/gofix](https://go.dev/blog/gofix)): with `go 1.20` in `go.mod`, the `slices.Contains` fix is not offered. Run `go tool fix help` to list the analyzers.
 
 - Locally, run `go fix -diff ./...` and **review** the diff. Apply what reads better and leave the rest.
 - To gate on it in CI, use explicit flags. A flag selects or excludes a single analyzer. For example, `go fix -diff -fmtappendf=false ./...` runs every analyzer except `fmtappendf`. Go 1.27 removed that one "due to stylistic concerns". Decide per project which analyzers are judgment calls and turn them off; `slicescontains` and `mapsloop` are candidates. CI fails on a non-empty diff from the rest.
@@ -26,7 +26,7 @@ Since Go 1.26, `go fix` hosts the modernize analyzers. Each fix is gated on the 
 
 ## Optional tripwires
 
-[golangci.yml](golangci.yml) adds linters that catch some Java-shaped habits. It was checked against golangci-lint v2.15.0.
+[golangci.yml](golangci.yml) adds linters that catch some Java-shaped habits. It was checked against golangci-lint v2.15.0: `config verify` passes, the guide's own examples (read-path `Close`, `Body.Close`, `tx.Rollback`, the `Shutdown` example) produce no findings, and each enabled check fires on a Java-shaped sample.
 
 | Habit | Linter | Notes |
 |---|---|---|
@@ -35,7 +35,8 @@ Since Go 1.26, `go fix` hosts the modernize analyzers. Each fix is gated on the 
 | `context.Context` stored in a struct | `containedctx` | |
 | `init()` | `gochecknoinits` | |
 | `==` or a type assertion on an error | `errorlint` | Set `errorf: false`: `%v` is a legitimate choice. It does not flag documented exceptions such as `io.EOF` from `Read` |
-| Receiver names, package names, error strings, error flow, ctx position | `revive` | `package-naming` catches `utils` in revive ≥ 1.15 |
+| Receiver names, package names, error strings, error flow, ctx position | `revive` | `package-naming` with `check-extra-bad-name` catches `util(s)`, `common`, `misc`, `types`, `interfaces`, `api`, `helpers`, `models` |
+| Unexported interface in an exported signature | `iface` (`unexported`) | See [design.md](design.md#interfaces), step 3 |
 | DI containers, stream helpers, mock generators | `depguard` | Lists are per project |
 
 We do not enable `gochecknoglobals`. It flags every package-level variable except a few patterns, including immutable lookup tables and shared HTTP clients, so it produces more noise than signal.

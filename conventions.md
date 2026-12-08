@@ -20,9 +20,9 @@ These rules are mechanical: no judgement is needed to apply them. Where a tool c
 | `else` is not used after a `return` | `[crc #indent-error-flow]` | revive `indent-error-flow` |
 | `ctx` is the first parameter | `[crc #contexts]` | revive `context-as-argument` |
 | Imports: standard library in the first group. Don't rename an import unless names collide. Use blank imports only in `main` or tests | `[crc #imports]` `[crc #import-blank]` | goimports, review |
-| Don't use dot imports | `[crc #import-dot]` | revive `dot-imports` |
-| A package comment sits directly above `package`. In `main` it starts "Command x …" | `[crc #package-comments]` | review |
-| Prefer nil slices (`var s []T`). Use an empty literal when JSON must be `[]` | `[crc #declaring-empty-slices]` | review |
+| No dot imports, except in a test that must break an import cycle | `[crc #import-dot]` | revive `dot-imports` |
+| A package comment sits directly above `package`. In `main` it may start "Binary x", "Command x" or "Program x" | `[crc #package-comments]` | review |
+| Prefer nil slices (`var s []T`). With `encoding/json` v1, use an empty literal when JSON must be `[]`; json/v2 encodes nil as `[]` by default | `[crc #declaring-empty-slices]` | review |
 | Struct literal fields that are zero may be omitted when clarity is not lost | `[g #zero-value-fields]` | review |
 | Prefer `any` over `interface{}` (Go ≥ 1.18) | `[g #use-any]` | `go fix` (`any`) |
 | Named results are for documentation or for deferred modification, not to avoid declaring a variable. Use naked returns only in very short functions | `[crc #named-result-parameters]` | review |

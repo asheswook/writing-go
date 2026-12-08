@@ -33,18 +33,18 @@ People and coding agents who learned another language write this by default, and
 
 ## Invariants
 
-These rules are about correctness, not taste, so they have no flip condition. Breaking one is a bug.
+These rules are about correctness, not taste, and each is worded narrowly enough to hold everywhere. Breaking one is a bug.
 
-1. Every `error` is handled, returned, or discarded with a comment explaining why that is safe. See [errors.md](errors.md#cleanup-and-close) for `Close`.
-2. Exported functions return the `error` interface, never a concrete error pointer type.
-3. Every goroutine has an owner that waits for it, and a way to stop it.
-4. `context.Context` is the first parameter of functions that do I/O or can block for a caller-visible time. It is not stored in structs (see [concurrency.md](concurrency.md#context) for the exceptions).
-5. Do not create custom Context types.
-6. Every shutdown or drain path is bounded, by a context or a timeout.
-7. `t.Fatal` and `t.FailNow` are called only from the test's own goroutine.
-8. Panics never cross a package boundary as a way to report errors.
-9. Cancellation and deadline errors stay inspectable with `errors.Is` all the way to the caller.
-10. Secrets and tokens come from `crypto/rand`, never `math/rand`.
+1. An `error` is handled, returned, or deliberately discarded. A discard needs a comment saying why it is safe, except for the cleanup calls listed in [errors.md](errors.md#cleanup-and-close) (for example read-path `Close`, `resp.Body.Close`, `tx.Rollback` after `Commit`). `[crc #handle-errors]` `[g #handle-errors]`
+2. Exported functions return the `error` interface, never a concrete error pointer type. A typed nil inside an interface is not `nil`. `[g #returning-errors]`
+3. You can say when every goroutine you start will exit, and something waits for it or is told when it exits. `[crc #goroutine-lifetimes]`, hardened by `[house]`
+4. A function that takes a `context.Context` takes it as the first parameter and does not store it in a struct. Functions that make network, RPC or database calls take one. `[crc #contexts]` `[g #contexts]`
+5. Do not create custom Context types. `[g #custom-contexts]`
+6. After a shutdown signal, the program exits within a bound it chose, such as a timeout passed to `Shutdown` or a deadline on the drain. This is the job of `main`/`run`. Library calls such as `sql.DB.Close` may block, and the program bounds them from outside. `[house]`
+7. `t.Fatal`, `t.FailNow` and `t.SkipNow` are called only from the goroutine running the test. `[doc: testing]`
+8. A panic used for control flow inside a package, as parsers do, never escapes that package. Panics that report API misuse are allowed; see [errors.md](errors.md#panic). `[eg #recover]` `[bp #when-to-panic]`
+9. Within a process, when the caller's context is done, the error you return satisfies `errors.Is(err, ctx.Err())`. Do not hide cancellation behind `%v`. RPC boundaries translate it into their own status. `[house]`
+10. Keys, tokens and anything secret come from `crypto/rand`, never `math/rand`. `[crc #crypto-rand]`
 
 ## Rule types and tags
 
@@ -57,8 +57,8 @@ Each rule is tagged with where it comes from:
 | Tag | Source | Authority |
 |---|---|---|
 | `[crc]` | Go Code Review Comments | Go wiki, maintained |
-| `[tc]` | Go Test Comments | Go wiki, maintained |
 | `[g]` | Google style, Guide and Decisions | normative |
+| `[tc]` | Go Test Comments (Google readability advice on the Go wiki) | same tier as `[g]` |
 | `[bp]` | Google style, Best Practices | Google: "not canonical" |
 | `[eg]` | Effective Go | "not actively updated" |
 | `[doc]` | Language spec, release notes, package documentation | authoritative for behaviour |

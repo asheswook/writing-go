@@ -34,9 +34,22 @@ The translated version has `user` export a `UserStore` interface with every meth
 
 **Deciding who owns the interface.** Go through these in order:
 
-1. **Is there a consumer that needs to accept more than one implementation today?** This includes a test fake. If not, take the concrete type and add no interface. "Do not define interfaces before they are used" `[crc #interfaces]`. Adding one later costs nothing, because the implementation doesn't change.
+1. **Is there a consumer that needs to accept more than one implementation today?** A test fake counts only when the real dependency is impractical in tests (see [testing.md](testing.md#dependencies)); a fake you could replace with `httptest` or a temp-dir database doesn't count. If not, take the concrete type and add no interface. "Do not define interfaces before they are used" `[crc #interfaces]`. Adding one later costs nothing, because the implementation doesn't change.
 2. **Is it used only inside the consumer package?** Then declare it unexported there, with only the methods that package calls `[g #interfaces]`.
-3. **Does it appear in an exported signature, such as a parameter of an exported constructor or function?** Then it is part of your API, so **export it** from the consumer package (small, documented, named for behaviour) `[house]`. The reason: an unexported type in an exported signature can't be named by callers or shown properly in godoc, and readers have to reverse-engineer the method set from prose. A one-method dependency can be a **function value** instead (`now func() time.Time`, `send func(ctx, msg) error`).
+3. **Does it appear in an exported signature, such as a parameter of an exported constructor or function?** Then it is part of your API, so **export it** from the consumer package (small, documented, named for behaviour) `[house]`. The reason: an unexported type in an exported signature can't be named by callers or shown properly in godoc, and readers have to reverse-engineer the method set from prose. The stdlib does this once in about 13,700 exported functions. A one-method dependency can be a **function value** instead (`now func() time.Time`, `send func(ctx, msg) error`). The `iface` linter (`unexported`) flags this case.
+
+   ```go
+   package notify
+
+   // Templates looks up message templates. *sqlstore.Store and the
+   // in-memory map in this package's tests both satisfy it.
+   type Templates interface {
+   	Template(ctx context.Context, id string) (Template, error)
+   }
+
+   // New returns a Notifier that renders templates from t and sends through chans in order.
+   func New(t Templates, chans ...Channel) *Notifier { /* ... */ }
+   ```
 4. **Is the interface the product?** That is, a protocol that many independent packages implement, such as `io.Writer`, `http.Handler`, `database/sql/driver.Driver`, `age.Recipient` or `upspin.StoreServer`. Then the producer defines it, in an implementation-free package if that avoids import cycles `[bp #interface-ownership-and-visibility]`.
 
 **Size.** "Interfaces with only one or two methods are common in Go code" `[eg #interfaces]`. A large interface with one implementation is a concrete type with extra steps, and every fake must implement all of it.
@@ -87,7 +100,7 @@ internal/
   order/   order.go  store.go   http.go
 ```
 
-**Package names.** "Avoid meaningless package names like util, common, misc, api, types, and interfaces" `[crc #package-names]`; also `utility`, `helper`, `model`, `testhelper` `[g #package-names]`. Such a word can be *part* of a name, as in `serverutil` `[bp #util-packages]`. The test to apply `[house]`: can you describe the package's API in one sentence without "and", and does `pkg.Name` read well at a call site?
+**Package names.** "Avoid meaningless package names like util, common, misc, api, types, and interfaces" `[crc #package-names]`; also `utility`, `helper`, `model`, `testhelper` `[g #package-names]`. revive's `package-naming` catches most of them, including `api`, `helpers` and `models` when `check-extra-bad-name` is on, but not `helper` or `model`. Such a word can be *part* of a name, as in `serverutil` `[bp #util-packages]`. The test to apply `[house]`: can you describe the package's API in one sentence without "and", and does `pkg.Name` read well at a call site?
 
 **Start with fewer packages** `[house]`. Splitting a package later is cheap. Merging packages after other code has come to depend on the split is not. A package earns a separate existence when someone wants to import its API on its own, or when the rest of the code should not have to carry its dependencies.
 
@@ -118,11 +131,13 @@ Builder chains (`NewX().WithA().Build()`) answer Java's positional constructors.
 
 **Export plain data** `[house]`, consistent with `[eg #Getters]`. If a field has no invariant to protect, export it. A `Timeout()`/`SetTimeout()` pair around an unexported field is two methods doing a field's job. Keep a field unexported behind a method when direct access could break an invariant, when the value is computed, or when access needs a lock.
 
-**Test seams stay out of the exported API** `[house]`, consistent with `[g #interfaces]` ("Do not define back doors… solely for testing"). Do not add exported fields like `Store.Now` or option hooks that exist only so tests can reach in. Instead:
+**Default: test seams stay out of the exported API** `[house]`, building on `[g #interfaces]` ("Do not define back doors or export test double implementations… solely for testing"). Prefer, in order:
 
-- use an unexported field that tests in the same package set, or
-- pass the value as an argument (`limiter.Allow(id, now)`), or
-- test through the real implementation.
+- pass the value as an argument (`limiter.Allow(id, now)`),
+- an unexported field that tests in the same package set,
+- testing through the real implementation.
+
+Exported hooks that exist only so tests can reach in (`Options.sleep`, a `SetTestMode`) become API you must support. **The other choice is right** when callers outside the package also need the knob. An exported field where nil means the default is then a normal API: `tls.Config.Time` ("If Time is nil, TLS uses time.Now") and `x509.VerifyOptions.CurrentTime`.
 
 **Wiring is passing arguments in `main`** `[house]`.
 
@@ -163,7 +178,7 @@ The whole dependency graph is visible, the compiler checks it, and go-to-definit
 
 **Embedding** promotes methods, but the receiver is still the inner value `[eg #embedding]`. You can't rebuild a base class or a template method with it. Share behaviour with a function that takes the varying part, or with a named field. HTTP middleware, `func(http.Handler) http.Handler`, is the model. Embedding to promote a few fields or methods for convenience is fine when the outer type really offers them as its own.
 
-**Exact arithmetic** `[house]`. Use integers or `time.Duration` for money, counters and time accumulation. Do not use `float64`: floating-point accumulation breaks exact boundaries, such as a token bucket that holds 0.9999999 tokens when it should hold 1.
+**Money** is held as integer minor units (cents), never `float64` `[house]`. Durations are `time.Duration`.
 
 **Enums** `[house]`. Use a named type plus constants. Use an `iota` int when only identity matters, and a string type when the value is persisted or crosses a wire. Put the differing behaviour in a `switch`, not in methods on each value.
 

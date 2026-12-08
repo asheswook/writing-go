@@ -27,9 +27,9 @@ Secondary:
 - [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md). It recommends compile-time interface checks, which Effective Go discourages.
 - [JetBrains go-modern-guidelines](https://github.com/JetBrains/go-modern-guidelines).
 
-## Where we are stricter
+## Where we differ
 
-These are the places where this guide asks for more than its sources require, and why. Everything else either follows a source or is a default with an exception stated next to it.
+These are the places where this guide differs from its sources, stricter or looser, and why. Everything else either follows a source or is a default with an exception stated next to it.
 
 | Rule | Sources say | We say | Why |
 |---|---|---|---|
@@ -38,7 +38,9 @@ These are the places where this guide asks for more than its sources require, an
 | Package layout by layer, DI containers, stream helpers | No position | Lean against all three, with exceptions | The main sources of Java-shaped Go |
 | Interfaces in exported signatures | Keep interfaces unexported if used only internally | Once one appears in an exported signature, export it or use a func | An unexported type in an exported signature can't be named or documented |
 | Assertion libraries | Test Comments: avoid. Google: banned | Avoid, but follow the repository if it already uses testify | Widely used in good projects (pebble, bbolt, raft) |
-| Context errors through `%v` boundaries | `%v` at system boundaries | Cancellation stays inspectable | Callers need it to tell cancellation from failure |
+| Context errors through `%v` boundaries | `%v` at system boundaries | Within a process, cancellation stays inspectable | Callers need it to tell cancellation from failure |
+| Goroutine lifetimes | Make clear when or whether they exit | Also something waits or is told | "Whether" alone permits fire-and-forget; a goroutine nobody waits for can outlive the data it uses and its errors go nowhere |
+| Test hooks | Don't export test doubles or back doors | Prefer arguments and unexported fields; exported nil-default fields when callers need them | Test-only hooks become API |
 
 ## Exemplars
 

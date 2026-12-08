@@ -5,11 +5,11 @@
 When two sources disagree, the one higher in this list wins.
 
 1. **`[doc]`: the language spec, release notes, and the documentation of the package you are calling.** They decide behaviour. For example, the docs say `maps.Keys` returns an `iter.Seq`, and that `io.Reader` must return `io.EOF` unwrapped.
-2. **`[crc]` Code Review Comments** and **`[tc]` Test Comments.** Both live on the Go wiki and are kept up to date.
-3. **`[g]` Google Guide and Decisions.** Google calls these normative.
+2. **`[crc]` Code Review Comments.** Lives on the Go wiki and is kept up to date.
+3. **`[g]` Google Guide and Decisions**, which Google calls normative, and **`[tc]` Test Comments**. Test Comments is on the Go wiki, but it began as Google readability advice (golang/go#34384), and its last substantive edit was in 2022.
 4. **`[eg]` Effective Go.** It explains core idioms better than anything else. Its own banner says it "was written for Go's release in 2009 and is not actively updated", and it does not cover generics or modules. When it conflicts with 2 or 3, those win. The known conflict: Effective Go `#generality` says a constructor may return an interface, while CRC `#interfaces` says to return concrete types.
 5. **`[bp]` Google Best Practices.** "These best practices are not canonical." It is good for reasoning and examples.
-6. **`[house]`.** Used only where the sources above say nothing or leave a choice open. Every house rule states its reason. [sources.md](sources.md#where-we-are-stricter) lists the places where we deliberately go further than the sources.
+6. **`[house]`.** Used only where the sources above say nothing or leave a choice open. Every house rule states its reason. [sources.md](sources.md#where-we-differ) lists where this guide differs from the sources, and why.
 
 The standard library is the first place to look for an existing pattern `[eg #examples]`. It is not infallible. Some of it predates current guidance, such as in-band error values in `strings` `[crc #in-band-errors]`.
 
