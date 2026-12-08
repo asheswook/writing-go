@@ -21,7 +21,7 @@ Use this procedure whenever you pass an error upward `[bp #adding-information-to
       - **Exception:** cancellation must remain visible (Invariant 9). Even when you use `%v` for a driver error, if the operation stopped because the caller's context ended, return an error that satisfies `errors.Is(err, ctx.Err())`. For example, check `if ctx.Err() != nil { return fmt.Errorf("save order: %w", ctx.Err()) }` before translating.
 4. **Placement:** put `%w` at the end (`"...: %w"`). A sentinel may go first: `fmt.Errorf("%w: bad header %q", ErrParse, h)` `[bp #placement-of-w-in-errors]`.
 
-**Who adds which prefix** `[house]`. A package that crosses a boundary, such as a storage or client package, may name itself as the origin (`sqlite: ...`) `[eg #errors]`. Each caller above it adds only the operation it was performing. If a prefix repeats in a chain, one layer is redundant and should drop it.
+A boundary package may name itself as the origin (`sqlite: ...`) `[eg #errors]`; callers above it add only their operation.
 
 Error strings start with a lower-case letter, unless the first word is a proper noun, an acronym or an exported name, and they have no trailing punctuation `[crc #error-strings]` `[g #error-strings]`.
 
@@ -70,14 +70,13 @@ Error strings start with a lower-case letter, unless the first word is a proper 
 
 ## Reporting and logging
 
-- **Report each error once** `[bp #logging-errors]`. "If you return an error, it's usually better not to log it yourself." Log at the edge that decides what happens next: the HTTP handler, the loop in `main`, a background worker with nobody to return to. Logging and also returning an error puts the same failure in the log at every level it passes through.
-- **Loggers** `[house]`. Libraries return errors. A library that must log, such as a long-running worker, takes a `*slog.Logger` as a field or argument, and a nil field means discard. It does not reach for a global logger. Applications choose the handler in `main`.
+**Report each error once** `[bp #logging-errors]`: "If you return an error, it's usually better not to log it yourself." Log at the edge that decides what happens next: the HTTP handler, `main`, a background worker with nobody to return to. A library that must log takes a `*slog.Logger` and does not use a global one `[house]`.
 
 ## Panic
 
 "Don't use panic for normal error handling" `[crc #dont-panic]`. `panic` is right in these cases:
 
-- **API misuse or an impossible state**, the kind a caller could only cause through a bug. `semaphore.NewWeighted` panics on a negative size, and the reflect package panics on misuse `[bp #when-to-panic]`.
+- **API misuse or an impossible state**, the kind a caller could only cause through a bug. `semaphore.NewWeighted` panics on a negative size, and the reflect package panics on misuse `[bp #when-to-panic]`. Values that may come from configuration are not misuse: a constructor that takes options returns an error for bad ones.
 - **A program that cannot start.** Failing during initialisation is fine `[eg #panic]`.
 - **`Must` functions** on input known to be valid in advance `[g #must-functions]`.
 - **Inside a parser or interpreter,** to unwind deep recursion with `recover`, as `encoding/json` and `text/template` do, provided "these panics are never allowed to escape across package boundaries" `[eg #recover]` `[bp #when-to-panic]` (Invariant 8).

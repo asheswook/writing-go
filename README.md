@@ -35,7 +35,7 @@ People and coding agents who learned another language write this by default, and
 
 These rules are about correctness, not taste. Breaking one is a bug.
 
-1. An `error` is handled, returned, or deliberately discarded. A discard needs a comment saying why it is safe, except for the cleanup calls listed in [errors.md](errors.md#cleanup-and-close) (for example read-path `Close`, `resp.Body.Close`, `tx.Rollback` after `Commit`). `[crc #handle-errors]` `[g #handle-errors]`
+1. An `error` is handled, returned, or deliberately discarded. A discard needs a comment saying why it is safe, except for the cleanup calls listed in [errors.md](errors.md#cleanup-and-close) (for example read-path `Close`, `resp.Body.Close`, `tx.Rollback` after `Commit`) and writes of diagnostics to stderr or a log, where there is nowhere left to report a failure. `[crc #handle-errors]` `[g #handle-errors]`
 2. Exported functions return the `error` interface, never a concrete error pointer type. A typed nil inside an interface is not `nil`. `[g #returning-errors]`
 3. You can say when every goroutine you start will exit, and something waits for it or is told when it exits. `[crc #goroutine-lifetimes]`, hardened by `[house]`
 4. A function that takes a `context.Context` takes it as the first parameter and does not store it in a struct. A function that starts a network, RPC or database call on a caller's behalf takes one. Lifecycle methods such as `Serve` and `Close` are the exception. `[crc #contexts]` `[g #contexts]`
@@ -43,7 +43,7 @@ These rules are about correctness, not taste. Breaking one is a bug.
 6. After a shutdown signal, the program exits within a bound it chose, such as a timeout passed to `Shutdown` or a deadline on the drain. This is the job of `main`/`run`. Library calls such as `sql.DB.Close` may block, and the program bounds them from outside. `[house]`
 7. `t.Fatal`, `t.FailNow` and `t.SkipNow` are called only from the goroutine running the test. `[doc: testing]`
 8. A panic used for control flow inside a package, as parsers do, never escapes that package. Panics that report API misuse are allowed; see [errors.md](errors.md#panic). `[eg #recover]` `[bp #when-to-panic]`
-9. When an operation stops because the caller's context ended, the error it returns satisfies `errors.Is(err, ctx.Err())`. Do not hide cancellation behind `%v`. RPC boundaries translate it into their own status. `[house]`
+9. When an operation is cut short because the caller's context ended, the error it returns satisfies `errors.Is(err, ctx.Err())`. Do not hide cancellation behind `%v`. A `Run(ctx)` loop whose job is to run until cancelled has finished, not failed, and may return `nil`. RPC boundaries translate cancellation into their own status. `[house]`
 10. Keys, tokens and anything secret come from `crypto/rand`, never `math/rand`. `[crc #crypto-rand]`
 
 ## Rule types and tags
@@ -104,13 +104,4 @@ When you edit code written in another style, new code can follow this guide with
 
 ## Code worth imitating
 
-When you are unsure what something should look like, see how these projects do it:
-
-- the standard library: `io`, `bufio`, `net/http`, `database/sql`, `encoding/json`, `context`
-- `golang.org/x/sync`
-- `filippo.io/age`
-- `go.etcd.io/bbolt`
-- `tailscale.com`
-- `github.com/go-chi/chi`
-
-[sources.md](sources.md) lists what each one shows, and where each one departs from this guide.
+The standard library (`io`, `bufio`, `net/http`, `database/sql`, `encoding/json`, `context`), `golang.org/x/sync`, `filippo.io/age`, `go.etcd.io/bbolt`, `tailscale.com`, `github.com/go-chi/chi`. [sources.md](sources.md#exemplars) lists what each shows and where each departs from this guide.

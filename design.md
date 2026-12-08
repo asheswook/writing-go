@@ -52,7 +52,7 @@ The translated version has `user` export a `UserStore` interface with every meth
    ```
 4. **Is the interface the product?** That is, a protocol that many independent packages implement, such as `io.Writer`, `http.Handler`, `database/sql/driver.Driver`, `age.Recipient` or `upspin.StoreServer`. Then the producer defines it, in an implementation-free package if that avoids import cycles `[bp #interface-ownership-and-visibility]`.
 
-**Size.** "Interfaces with only one or two methods are common in Go code" `[eg #interfaces]`. A large interface with one implementation is a concrete type with extra steps, and every fake must implement all of it.
+**Size.** "Interfaces with only one or two methods are common in Go code" `[eg #interfaces]`. A large interface with one implementation is a concrete type with extra steps, and every fake must implement all of it. At a plug-in point, keep the policy in your package and ask the plug-in for the minimum: a cache backend stores and returns values (`Get`, `Set`, `Delete`), while TTL and eviction order stay in the cache `[house]`.
 
 **Return concrete types** `[g #interfaces]`. `bufio.NewReader` returns `*bufio.Reader` and `os.Open` returns `*os.File`. Callers get every method and can still pass the value to anything that wants an `io.Reader`. New methods can be added later without breaking anyone `[crc #interfaces]`.
 
@@ -161,7 +161,6 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 	defer db.Close()
-
 	users := user.Open(db)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -172,7 +171,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 }
 ```
 
-The whole dependency graph is visible, the compiler checks it, and go-to-definition answers "where does this come from". A `run` function that takes its arguments and writers can be tested. Flags and environment variables are parsed in `main`/`run` and passed down, not read inside libraries `[g #flags]`. DI containers (fx, dig, wire) trade that visibility for less typing in `main`, and `main` is rarely where typing hurts. **The other choice is right** for a very large program with hundreds of components, where generated wiring may pay off. Make that choice knowingly.
+The whole dependency graph is visible, the compiler checks it, and go-to-definition answers "where does this come from". A `run` function that takes its arguments and writers can be tested. Flags and environment variables are parsed in `main`/`run` and passed down, not read inside libraries `[g #flags]`. Parse flags before loading any config file, then overlay the flags that were set (`flag.Visit`), so that `--help` and flag errors never depend on a config file. A missing optional config is not an error `[house]`. DI containers (fx, dig, wire) trade that visibility for less typing in `main`, and `main` is rarely where typing hurts. **The other choice is right** for a very large program with hundreds of components, where generated wiring may pay off. Make that choice knowingly.
 
 **Global state** `[bp #global-state]`. "Libraries should not force their clients to use APIs that rely on global state." Package-level variables that change after start-up, singletons, and `init()` functions that do I/O or registration make the dependency real but invisible. Constants, sentinel errors, compiled regexps and immutable lookup tables are not what this rule is about. **The other choice is right** for a true plugin registry (`database/sql` drivers, `image` formats). The blank import that triggers registration belongs only in `main` or in tests `[crc #import-blank]`, and the package that needs a driver documents that requirement.
 

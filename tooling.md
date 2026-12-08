@@ -43,19 +43,4 @@ We do not enable `gochecknoglobals`. It flags every package-level variable excep
 
 ## What no linter catches
 
-These habits get past every linter above:
-
-- `GetX`/`SetX` pairs around a plain field
-- `FooService`/`fooServiceImpl` naming
-- layer-named packages other than the blocklisted words
-- an interface declared next to its only implementation
-- builders
-- DTO/mapper triples
-- generic repositories
-- interfaces extracted for mocking
-- goroutines nobody waits for
-- a `Start()` with no `Close`
-- unbounded shutdown
-- an unchecked `Close` or `Flush` on a write path (the `std-error-handling` preset hides it)
-
-Most of this guide is about these habits. They are caught by an author who understands the direction and by a reviewer reading the diff with the questions in [README.md](README.md).
+Most of what this guide is about: layered packages, interfaces declared next to their only implementation or extracted for mocking, builders, DTO/mapper triples, generic repositories, getter/setter pairs, goroutines nobody waits for, unbounded shutdown, and unchecked write-path `Close` (the preset hides it). Review with the questions in [README.md](README.md).

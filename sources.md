@@ -44,54 +44,17 @@ These are the places where this guide differs from its sources, stricter or loos
 
 ## Exemplars
 
-What each project shows, and where it departs from this guide. Line numbers move, so start from the named file.
+What each shows, and where it departs from this guide. Start from the named file; line numbers move.
 
-- **Standard library** (`io`, `bufio`, `net/http`, `database/sql`, `encoding/json`, `context`)
-  - Small interfaces where they are consumed, concrete return types, and zero values that work.
-  - `database/sql.DB` is one concrete type in front of many drivers. The `driver` package is "interface is the product".
-  - Departs:
-    - `io.EOF` is compared with `==` by design.
-    - About 190 test files use `reflect.DeepEqual`.
-    - `sha256.New` returns `hash.Hash`; newer packages such as `crypto/sha3` return concrete types.
-- **golang.org/x/sync**
-  - errgroup: one type, a usable zero value, and a comment explaining why panics are not propagated.
-  - singleflight: a lazily initialised map.
-  - semaphore: needs `NewWeighted` because its zero value has size 0, and panics on misuse.
-- **upspin**
-  - Top-level packages are nouns, with implementations under them (`store/inprocess`, `store/remote`).
-  - Protocol interfaces live in package `upspin` because the interface is the product, so `inprocess.New()` returns `upspin.StoreServer`.
-  - Departs: a project-wide `errors.Error{Kind, …}` type used by 90+ files, and a `serverutil` package.
-- **tailscale**
-  - No DI framework.
-  - `tsnet.Server` has no `New`, and "its exported fields may be changed until the first method call".
-  - Functional options only where options are rare.
-  - Departs:
-    - `tsd.System` is a run-time registry: `Set(any)` type-switches, and `Get` panics when unset.
-    - `tstime.Clock` interface.
-    - `util/must`, used mostly in `cmd/` and tests.
-    - Error strings often start with "failed to".
-- **FiloSottile/age**
-  - The API is mostly functions.
-  - Two one-method protocol interfaces, `Recipient` and `Identity`, document their error contract.
-  - One sentinel and one error type.
-- **etcd-io/bbolt**
-  - "Only a few types… DB, Bucket, Tx, and Cursor."
-  - `Open(path, mode, *Options)`, where nil means defaults.
-  - Departs: several internal packages. The few-types quote is about types, not packages.
-  - Uses testify.
-- **cockroachdb/pebble**
-  - Contractual doc comments ("always valid to pass a nil *Options").
-  - `REQUIRES:` and `NB:` markers.
-  - Uses testify and an `internal/base` package.
-- **go-chi/chi**
-  - Built on `http.Handler`.
-  - Middleware is `func(http.Handler) http.Handler`.
-  - `chi.Context` lives inside the standard context.
-  - Departs: `Router` is a 21-method interface with one implementation.
-- **hashicorp/raft**
-  - `Apply` returns an `ApplyFuture`. The result is consumed later by another party, a legitimate use of a future.
-  - Uses testify.
-- **nats-io/nats-server**
-  - Flat `package server`, with lock order documented in `locksordering.txt`.
-  - Departs: files of 7,000–15,000 lines, which Google Best Practices advises against.
-- **miekg/dns**: not reviewed for this guide.
+| Project | Shows | Departs |
+|---|---|---|
+| Standard library | Consumer-side small interfaces, concrete returns, useful zero values; `database/sql` + `driver` as "interface is the product" | `io.EOF` compared with `==` by design; ~190 test files use `reflect.DeepEqual`; `sha256.New` returns `hash.Hash` |
+| golang.org/x/sync | errgroup: one type, valid zero value, comment explaining why panics are not propagated; singleflight: lazy map; semaphore: `NewWeighted` because the zero value is useless | — |
+| upspin | Noun packages with implementations below (`store/inprocess`); protocol interfaces in package `upspin` | Project-wide `errors.Error{Kind,…}`; `serverutil` |
+| tailscale | No DI framework; `tsnet.Server` with no `New` and documented zero defaults; functional options only where rare | `tsd.System` run-time registry; `tstime.Clock`; `util/must`; "failed to" error strings |
+| FiloSottile/age | Function API; two one-method plug-in interfaces with documented error contracts; one sentinel, one error type | — |
+| etcd-io/bbolt | Few types (DB, Bucket, Tx, Cursor); `Open(path, mode, *Options)` with nil meaning defaults | Several internal packages; testify |
+| cockroachdb/pebble | Contractual doc comments; `REQUIRES:`/`NB:` markers | testify; `internal/base` |
+| go-chi/chi | Built on `http.Handler`; middleware `func(http.Handler) http.Handler`; routing state inside the standard context | `Router`: 21 methods, one implementation |
+| hashicorp/raft | `Apply` returns `ApplyFuture`, consumed later by another party | testify |
+| nats-io/nats-server | Flat package; lock order in `locksordering.txt` | 7,000–15,000-line files |

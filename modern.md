@@ -35,9 +35,4 @@ Checked on 2026-12-08 against `api/go1.N.txt` in the Go source tree and the rele
 
 ## Using modernizer lists
 
-[JetBrains go-modern-guidelines] and the `modernize` analyzers are good at telling you **what exists**. They do not decide what reads better at a given spot. Two of their suggestions we do not follow:
-
-- **Rewriting `range m` to `range maps.Keys(m)`.** See [design.md](design.md#generics-iterators-and-loops).
-- **Overriding local consistency.** The JetBrains skill says to follow its suggestions even when nearby code uses an older pattern. We do not.
-
-[JetBrains go-modern-guidelines]: https://github.com/JetBrains/go-modern-guidelines
+[JetBrains go-modern-guidelines](https://github.com/JetBrains/go-modern-guidelines) and the `modernize` analyzers say what exists, not what reads better. We do not rewrite `range m` to `range maps.Keys(m)`, and local consistency is not overridden by a newer idiom.

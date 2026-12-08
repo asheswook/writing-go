@@ -46,3 +46,28 @@ Each cell is one sample, so read these as direction, not measurement.
 - Run at least two samples per cell.
 - Keep the raw blind-review output in the workspace.
 - Word budget: the guide must not grow between rounds without a measured defect to justify it. Agents asked for gaps will always report some.
+
+### Round 2 (2026-12-09): guide v2.1/v2.2, v1, reference guide B, control
+
+Models: Sonnet 5.5 and GPT-6.2 Sol, with 2 samples per cell. Tasks: a generic cache library, a streaming CLI, and a port of the Spring inventory service. There were two independent blind graders, Opus 5.5 and Fable 5.2, and their raw output is kept in `go-style-eval/review2-*.md`. The table shows mean scores out of 90 as Opus / Fable / average.
+
+| Model | v2 | v1 | B | none |
+|---|---|---|---|---|
+| Sol | 80.5 / 80.5 / **80.5** | 74.5 / 77.5 / 76.0 | 72.5 / 75.0 / 73.8 | 64.5 / 72.5 / 68.5 |
+| Sonnet | 82.0 / 75.0 / **78.5** | 81.5 / 75.0 / 78.2 | 81.0 / 74.0 / 77.5 | 74.5 / 69.5 / 72.0 |
+
+- Both graders put v2 first or tied-first for both models. For Sol, v2 is ahead of v1 by 4.5 points, and both Sol v2 samples took ranks 1–2 under Fable. For Sonnet, v2, v1 and B are within one point of each other, which is noise.
+- Defects are counted by Fable, at the site level:
+  - **Java shape** (single-implementation interfaces, layers, exported test hooks): 18 in Sonnet with no guide and 2 in Sonnet with B. Both v1 and v2 had 0.
+  - **Lost cancellation:** 11 sites in Sol v1, 19 in Sol B, and 0 in Sol v2.
+  - **Sleep-based tests:** 11–13 in every Sonnet arm, and the guides made no difference here. This was the main gap left in v2.
+- Effects of the v1→v2 additions that came from self-reported gaps: every run in both rounds, controls included, already set `ReadHeaderTimeout`, `MaxBytesReader` and `NotifyContext`, checked `rows.Err`, and used a `run` function. **These sections had no measurable effect.** In v2.3 they were cut to one or two lines each.
+
+Changes in v2.3, from defects that recurred across runs or that both graders judged general:
+- `singleflight` limits. All 16 runs hand-wrote per-key flights, and 4 of the 4 v2 runs reported that the guide pointed them at the wrong tool.
+- Invariant 9 now exempts a `Run` loop that returns nil when it is asked to stop. This removes a contradiction with the `serve` example.
+- Invariant 1 now exempts diagnostic writes.
+- Testing a ticker over real I/O, and deterministic tests of mid-operation cancellation. This addresses the main remaining defect.
+- Parse flags before config, so that `--help` does not depend on the config file (3 runs had this bug).
+- Constructor options return errors rather than panicking.
+- Plug-in interfaces ask for the minimum.
