@@ -57,7 +57,7 @@ if diff := cmp.Diff(want, got); diff != "" {
 3. **Use `testing/synctest`** (Go ≥ 1.25) for code that sleeps, uses tickers or waits on timeouts. Time advances only when every goroutine in the bubble is durably blocked. **Real network I/O, including `httptest.NewServer`, is not durably blocked**; inside a bubble use `http.Client{Transport: roundTripFunc}` or `net.Pipe`.
 4. **A `Clock` interface** only for timers, tickers and `Now` together across packages where synctest can't be used (tailscale's `tstime.Clock`).
 
-Avoid `time.Sleep` in tests to "wait for something to happen". Wait on a channel or condition, or use synctest. synctest works with local file I/O, including a pure-Go SQLite driver. When the code needs a real listener or network connection, which synctest cannot host, separate the two: test the loop body by calling it directly, and test the scheduling with synctest and a fake body. To test cancellation mid-operation, block inside the operation at a known point (a held lock, an `httptest` handler that waits on a channel) and cancel there. Random short timeouts followed by an invariant check pass even if nothing was ever cancelled at the interesting point. Run tests with `-race`, and use `-count=N` to look for flakiness.
+Avoid `time.Sleep` in tests to "wait for something to happen". Wait on a channel or condition, or use synctest. Run tests with `-race`, and use `-count=N` to look for flakiness.
 
 - `t.Context()` (Go ≥ 1.24) is cancelled *before* `t.Cleanup` functions run, so don't use it inside a cleanup [doc: `testing`].
 - For benchmarks, prefer `for b.Loop()` (Go ≥ 1.24) in new code. Benchmarks that size fixtures from `b.N` need restructuring before you convert them.

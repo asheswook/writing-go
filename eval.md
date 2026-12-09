@@ -184,3 +184,71 @@ Open residue:
 - Counts depend on how they are measured.
 - The shapes.md domain maps one-to-one onto knowledge-tree. Round 3 should use a structurally different domain.
 - Size is +924 words over v2.4, with no measured defect behind the increase.
+
+### Round 3 (2026-12-10): v3.2, v2.4, B, control
+
+**Design**
+- Models: Sonnet 5.5 and GPT-6.2 Sol, with 2 samples per cell.
+- Tasks, structurally different from earlier rounds:
+  - V1: a feed reader with **two real storage backends** (SQLite FTS5 and Postgres tsvector) and one shared test suite.
+  - V2: a scheduler library with a pluggable history store and an injectable clock.
+  - V3: a Spring billing port with **two payment gateways**.
+- Raw output is in `go-style-eval/round3/`. Grading is split per submission in `review3/` (Opus) and `review3-fable.md`.
+- Fable graded all 16 submissions. Opus graded 15; Q12 (sol-none) is pending and does not affect the v3.2/v2.4 comparison.
+- Seven Sonnet runs were cancelled externally mid-task and then resumed in their own sessions.
+
+**Scores** (mean out of 90: Opus / Fable / average) and Fable's defect counts:
+
+| Model | Arm | Opus | Fable | Avg | Shape defects (cols 1–6) | Reproduced bugs | Sleep tests | Total defects |
+|---|---|---|---|---|---|---|---|---|
+| Sol | **v3.2** | 65.0 | **69.0** | 67.0 | **1** | 0 | 0 | **7** |
+| Sol | v2.4 | 65.0 | 67.5 | 66.2 | 4 | 1 | 0 | 10 |
+| Sol | B | 75.5 | 64.5 | 70.0 | 4 | 1 | 0 | 14 |
+| Sol | none | 64.0* | 62.0 | 63.0 | 5 | 0 | 2 | 14 |
+| Sonnet | **v3.2** | 83.0 | **67.0** | **75.0** | **2** | 12 | 6 | **23** |
+| Sonnet | v2.4 | 83.0 | 65.5 | 74.2 | 4 | 11 | 5 | 25 |
+| Sonnet | B | 82.5 | 65.5 | 74.0 | 4 | 11 | 6 | 27 |
+| Sonnet | none | 72.5 | 58.0 | 65.2 | **31** | 11 | 6 | 50 |
+
+\* Opus Q12 is pending, so this value is Q14 alone.
+
+**Mechanical shape counts** (`shape.go`, summed over 3 tasks × 2 samples):
+
+| Model | Arm | Interfaces | Interfaces with >3 methods | Id-first parameters |
+|---|---|---|---|---|
+| Sol | v3.2 | 7 | 0 | 0 |
+| Sol | v2.4 | 8 | 0 | 5 |
+| Sol | B | 9 | 0 | 6 |
+| Sol | none | 13 | 0 | 5 |
+| Sonnet | v3.2 | 17 | 0 | 0 |
+| Sonnet | v2.4 | 16 | 0 | 5 |
+| Sonnet | B | 17 | 0 | 5 |
+| Sonnet | none | 35 | 7 | 6 |
+
+**Reading**
+- **Condition met.** v3.2 is not below v2.4 in any cell. Fable's grade and its defect totals favour v3.2 for both models. Opus ties v3.2 and v2.4 for both models.
+- **Shape is the measurable effect.**
+  - The two Sonnet runs with no guide produced 31 shape defects. They added interfaces on top of the store, layered packages and command structs, and Fable ranked them 15th and 16th. Every guided arm produced 1–4.
+  - v3.2 had the fewest shape defects and the only zero id-first-parameter counts: 0 against 5–6 in every other arm.
+  - Fable: 14 of 16 submissions handled the two-backend store as one concrete type with an internal dialect, and only the two unguided Sonnet runs added an interface on top. The v3.2 two-backend guidance produced no ports in this round.
+- **Correctness is not moved by any guide.**
+  - Sonnet has 11–12 reproduced bugs per arm, with or without a guide.
+  - Sleep-based tests are 5–6 per Sonnet arm in every condition; this is the third round in which no guide has moved them.
+  - Fable: "reproduced bugs track size, not test volume". The large submissions account for 45 of the 47 bugs.
+- **Sol B is ahead under Opus and behind under Fable,** an 11-point disagreement on the same two submissions. Treat it as grader variance.
+- **Rule outcome.** The sleep-test paragraph added in v2.3 was marked "delete if round 3 shows no effect". It showed none, so it is deleted in v3.3.
+
+### v3.3 (2026-12-10)
+
+- **Deleted, as pre-registered:** the v2.3 paragraph on sleep-based tests (real I/O plus ticker separation, deterministic mid-operation cancellation). Three rounds showed no effect on sleep-test counts in any arm. The one-sentence rule stays.
+- **Unchanged otherwise.** Round 3 found no guide-attributable defect:
+  - Every `nolint` in the v3.2 runs carries a reason the guide sanctions (`ireturn` on run-time implementation choice; `errcheck` in test handlers).
+  - Reproduced bugs and sleep tests were flat across arms, so they are not a guide signal.
+
+**Open, from round 3, not acted on.** Each needs evidence that a guide changes it, and three rounds suggest prose does not move correctness:
+- Graders' recurring correctness themes, by Fable's count:
+  - 304 responses ignoring new validators (7 submissions)
+  - payment amounts recomputed under the same idempotency key (several)
+  - compaction widening file permissions (5)
+  - empty charge id booked as paid (3)
+- Fable: "reproduced bugs track size, not test volume". The large submissions account for 45 of the 47 reproduced bugs. A rule against unnecessary size, if any, would be the candidate.
