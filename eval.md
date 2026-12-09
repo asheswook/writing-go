@@ -75,3 +75,58 @@ Changes in v2.3, from defects that recurred across runs or that both graders jud
 - Constructor options return errors rather than panicking.
 - Plug-in interfaces ask only for the mechanism (one sentence).
 - Cuts: tool-enforced convention rows, timeouts, `database/sql` details, the singleflight solution sentence. Guidance excluding `sources.md` and `eval.md` shrank.
+
+## v3 rewrite
+
+### Trigger (2026-12-09)
+
+Not a measured round. The user read a real codebase written under v2.4 (knowledge-tree) and judged it "not pretty Go: hexagonal, Java-like". The evidence, checked in the code:
+
+- `growth`, `retrieval`, `worker` and `server` each declare their own `Store` and `Embedder` interfaces. Three `Embedder`s are identical.
+- `worker.Store` embeds `growth.Store` and `retrieval.Store` and adds 4 methods; `worker.QueueStore` embeds that and adds 3 more; `server.Store` has 8 methods. Four interfaces carry `//nolint:interfacebloat`, one of them the shared store contract in `storetest`.
+- 17 of 24 store methods take `workspace string` as their first argument after ctx.
+- The domain package `tree` holds `JSONColumn`, `TextColumn`, `PlanWrite` and `StoreVector`, and 77 exported struct types, including per-call `XRequest`/`XResult` pairs (`ApplyRequest`/`ApplyResult`, `SearchRequest`/`SearchResult`, `VectorsRequest`/`VectorsResult`, …).
+- `growth.Input` and `retrieval.Input` are command objects carrying the store, the embedder, the model and the arguments.
+- `Supervisor` and `Worker` hold their dependencies as exported fields and are wired in `main`.
+
+None of this broke a v2.4 rule. Most of it followed one: each port was a "small interface declared by the consumer", exported "because it appears in an exported signature", with a fake "behind an interface the consumer declares". Round 1 and 2 graders did not flag it. A likely reason, not verified: their tasks were small enough that one or two consumer interfaces looked reasonable, and the shape only shows across several packages sharing one store.
+
+### Audit of v2.4 rules for their effect on code shape
+
+| v2.4 rule | Effect on the code it produces | v3 decision |
+|---|---|---|
+| design.md "Deciding who owns the interface" 4-step procedure, consumer declares | Every package that uses a store declares a port with the methods it calls; read as a procedure, it applies to every dependency | **Cut.** Replaced by "declare an interface when different types are used interchangeably today", with "this package depends on that package" listed as not a reason |
+| Step 3: export the interface once it appears in an exported signature | Ports become exported API (`growth.Store`) | **Cut.** Depend on the concrete type; `iface` switched from `unexported` to `unused`, `identical`, `opaque` |
+| Step 1: a test fake counts when the real dependency is impractical | Leaves "impractical" to judgment, so any dependency can justify a port plus fake | **Reworded** in testing.md: real store in `t.TempDir()`, `httptest` at the wire; one interface only for a system that cannot run |
+| testing.md "put the fake behind an interface the consumer declares" (with `fakeUsers` example) | The canonical example of a port | **Cut** example and rule |
+| "Size: one or two methods common" as a side note | Size never constrained anything; `interfacebloat` at 5 was `nolint`ed | **Promoted** to the central idea (EG + proverb); >3 methods is a warning sign; `interfacebloat` max 3 |
+| "Interfaces only for mocking" | Correct, but stated as a prohibition next to a procedure that produced the same thing | **Kept**, folded into "not reasons" |
+| "Test seams stay out of exported API"; "unexported field that tests set" as option 2 | Pushed toward `newID func() string`, `now func() time.Time` fields, i.e. injection in miniature | **Reworded**: arguments, synctest, real dependencies first; unexported func field last |
+| testing.md time ladder: injected `now` field as step 2 | Same | **Reordered**: synctest before a func field |
+| "Wiring is passing arguments in main" + `user.Open(db)` / `user.Handler(users)` example | Read as constructor injection; objects that take objects | **Reworded**: wiring is a few direct calls; a long `main` means the objects are wrong, not that a container is missing |
+| "Make the zero value useful" + exported fields | Applied as `Worker{Store:…, Embedder:…}` exported dependency fields with a panicking zero value | **Reworded**: zero value is about data and state; required dependencies are parameters |
+| "Export plain data" | Fine for data, but compounded the above | **Kept**, shortened |
+| Invariant 4 ctx-first, ctx for I/O | Neutral; ctx is not the cause of `workspace string` repetition | **Kept** |
+| "One type per concept", separate type at external boundaries | Agents treated every package boundary as "external" and made request/result pairs | **Reworded**: an in-process call is not an external contract; added parameters-in/results-out and the command-object rule |
+| (silence) on handle types | Nothing stopped id-first APIs | **Added**: model the thing as a type with methods (bbolt, database/sql) |
+| (silence) on domain packages holding storage helpers | Nothing stopped `tree.JSONColumn` | **Added** |
+| errors.md "three kinds are enough" table | Presents sentinels and types as peers of opaque errors; risk of a per-package error vocabulary nobody checks (not observed as a defect in knowledge-tree) | **Reworded**: opaque is the default; sentinel or type only when a caller branches today |
+| concurrency.md three worker shapes with a `Poller` type | Read as "make a type per long-running thing" (`Supervisor`, `Worker`) | **Reworded**: shapes of a call, plain function first; example is now a function |
+| "Exported API is a promise" | Encouraged API ceremony (exported interfaces, option structs) inside `internal/` | **Reworded**: inside `internal/` the promise is only to your module |
+| README "keep interfaces small and let the caller own them" | The ownership half drove ports | **Replaced** by "interfaces describe behaviour, smaller is better, standard ones first; depend on concrete types" |
+| principles.md Java-constraint table | Said "a consumer declares the interface later", which is ports again | **Reworded**; added rows for ports and for methods on non-struct types |
+| conventions.md role-suffix list | Missed `Service`, `Repository`, `Port`, `Adapter`, `Input` | **Extended** |
+| Invariants 1–10, errors.md wrapping/cancellation, concurrency lifetimes and bounded shutdown, testing synctest and deterministic cancellation | Supported by round 1–2 evidence; no ceremony effect | **Kept** unchanged |
+
+### What v3 adds
+
+- design.md "Types and methods", "Interfaces" (EG's chapter: behaviour, size, standard interfaces, one type many interfaces, methods on any named type, `HandlerFunc`, conversions, embedding, optional-interface upgrades, `#generality` reconciled with CRC), "Dependencies", "Data".
+- shapes.md: seven before/after pairs.
+- concurrency.md: EG channel idioms (semaphore, reply channels, fan-out, leaky buffer).
+- conventions.md: receivers, `if` with init, `defer`, print verbs.
+- `[prov]` tag for Go Proverbs.
+- golangci.yml: `interfacebloat` max 3; `iface` analyzers `unused`, `identical`, `opaque`. Verified with golangci-lint v2.15.0 `config verify`.
+
+Validation: every `[eg]`, `[crc]`, `[g]`, `[bp]`, `[tc]` anchor was checked against the live pages' `id` attributes on 2026-12-09; the design.md and shapes.md Go examples (handle chains on bbolt and database/sql, `ByteSlice`, `Sequence`, `HandlerFunc`, `Counter`, the `io.Copy` upgrade, enum `String`, `run`, the notes packages, channel idioms, `serve`) compile and pass `go vet` in a scratch module with Go 1.26.
+
+**v3 is unmeasured.** It is a response to one reader's review of one codebase, not to a blind round. Round 3 should include a multi-package task (at least three packages sharing a store and one external client) so that per-package ports can appear, an arm with v2.4, and a count of: interfaces per implementation, methods per interface, id-first parameters, and `Input`/`Request` types for in-process calls. If v3 does not reduce these against v2.4, its additions are candidates for deletion like any other rule.

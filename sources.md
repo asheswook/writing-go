@@ -12,6 +12,7 @@ Checked on 2026-12-08. Anchors are the actual `id` attributes on each page.
 | `[g]` | [Google Go Style Guide](https://google.github.io/styleguide/go/): [Guide](https://google.github.io/styleguide/go/guide) (canonical) and [Decisions](https://google.github.io/styleguide/go/decisions) (normative) |
 | `[bp]` | Google [Best Practices](https://google.github.io/styleguide/go/best-practices) (not canonical) |
 | `[eg]` | [Effective Go](https://go.dev/doc/effective_go) (not actively updated) |
+| `[prov]` | [Go Proverbs](https://go-proverbs.github.io/), from Rob Pike's 2015 Gopherfest talk; see also [Simplicity is Complicated](https://go.dev/talks/2015/simplicity-is-complicated.slide) |
 
 Also used:
 - [Go Doc Comments](https://go.dev/doc/comment)
@@ -36,11 +37,12 @@ These are the places where this guide differs from its sources, stricter or loos
 | Returning interfaces | Google Decisions allow "command, chaining, factory, and strategy patterns" | These need a stated reason | Translated code reaches for exactly these patterns first |
 | Breaking an import cycle with an interface | Google lists this as valid, with a caution | Treat the caution as the main point | Usually it means two packages are one, or a type is on the wrong side |
 | Package layout by layer, DI containers, stream helpers | No position | Lean against all three, with exceptions | The main sources of Java-shaped Go |
-| Interfaces in exported signatures | Keep interfaces unexported if used only internally | Once one appears in an exported signature, export it or use a func | An unexported type in an exported signature can't be named or documented |
+| Consumer-declared interfaces | The consumer defines the interface with only the methods it uses | Only when the consumer really accepts several implementations; otherwise take the concrete type | Applied to every dependency, the consumer rule produces one port per package (v2.4 did; see eval.md) |
+| Interface size | Keep interfaces small | More than three methods is a warning sign; `interfacebloat` at 3 | Large interfaces in application code mirror one concrete type |
 | Assertion libraries | Test Comments: avoid. Google: banned | Avoid, but follow the repository if it already uses testify | Widely used in good projects (pebble, bbolt, raft) |
 | Context errors through `%v` boundaries | `%v` at system boundaries | Within a process, cancellation stays inspectable | Callers need it to tell cancellation from failure |
 | Goroutine lifetimes | Make clear when or whether they exit | Also something waits or is told | "Whether" alone permits fire-and-forget; a goroutine nobody waits for can outlive the data it uses and its errors go nowhere |
-| Test hooks | Don't export test doubles or back doors | Prefer arguments and unexported fields; exported nil-default fields when callers need them | Test-only hooks become API |
+| Test hooks | Don't export test doubles or back doors | Prefer arguments, synctest and real dependencies; unexported func fields last | Test hooks, exported or not, become the injection fields of a port design |
 
 ## Exemplars
 
@@ -48,12 +50,12 @@ What each shows, and where it departs from this guide. Start from the named file
 
 | Project | Shows | Departs |
 |---|---|---|
-| Standard library | Consumer-side small interfaces, concrete returns, useful zero values; `database/sql` + `driver` as "interface is the product" | `io.EOF` compared with `==` by design; ~190 test files use `reflect.DeepEqual`; `sha256.New` returns `hash.Hash` |
+| Standard library | One- and two-method interfaces (`io`, `fmt.Stringer`, `http.Handler`); optional-interface upgrades (`io.Copy`, `database/sql`); handle types (`sql.DB`/`Tx`/`Rows`); methods on maps, ints and funcs; one concrete `sql.DB` over many drivers; useful zero values | `io.EOF` compared with `==` by design; ~190 test files use `reflect.DeepEqual` |
 | golang.org/x/sync | errgroup: one type, valid zero value, comment explaining why panics are not propagated; singleflight: lazy map; semaphore: `NewWeighted` because the zero value is useless | — |
 | upspin | Noun packages with implementations below (`store/inprocess`); protocol interfaces in package `upspin` | Project-wide `errors.Error{Kind,…}`; `serverutil` |
 | tailscale | No DI framework; `tsnet.Server` with no `New` and documented zero defaults; functional options only where rare | `tsd.System` run-time registry; `tstime.Clock`; `util/must`; "failed to" error strings |
-| FiloSottile/age | Function API; two one-method plug-in interfaces with documented error contracts; one sentinel, one error type | — |
-| etcd-io/bbolt | Few types (DB, Bucket, Tx, Cursor); `Open(path, mode, *Options)` with nil meaning defaults | Several internal packages; testify |
+| FiloSottile/age | Function API; two one-method plug-in interfaces (`Recipient`, `Identity`) with documented error contracts; optional `RecipientWithLabels` upgrade; one sentinel, one error type | — |
+| etcd-io/bbolt | Handle chain `DB → Tx → Bucket → Cursor`, none taking an ID parameter; `Update(func(*Tx) error)`; `Open(path, mode, *Options)` with nil meaning defaults | Several internal packages; testify |
 | cockroachdb/pebble | Contractual doc comments; `REQUIRES:`/`NB:` markers | testify; `internal/base` |
 | go-chi/chi | Built on `http.Handler`; middleware `func(http.Handler) http.Handler`; routing state inside the standard context | `Router`: 21 methods, one implementation |
 | hashicorp/raft | `Apply` returns `ApplyFuture`, consumed later by another party | testify |

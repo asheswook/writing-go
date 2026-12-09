@@ -35,4 +35,4 @@ Checked on 2026-12-08 against `api/go1.N.txt` in the Go source tree and the rele
 
 ## Using modernizer lists
 
-[JetBrains go-modern-guidelines](https://github.com/JetBrains/go-modern-guidelines) and the `modernize` analyzers say what exists, not what reads better. We do not rewrite `range m` to `range maps.Keys(m)`, and local consistency is not overridden by a newer idiom.
+Modernizer lists say what exists, not what reads better. Local consistency is not overridden by a newer idiom.

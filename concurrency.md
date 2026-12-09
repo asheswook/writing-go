@@ -10,7 +10,7 @@ Java builds concurrency out of executors, futures and pools, because threads are
 func (c *Client) Fetch(ctx context.Context, url string) (*Response, error)
 ```
 
-This is trivial to call concurrently. `FetchAsync`, a variant that returns a channel, and `Fetch(url, callback)` are all awkward to call synchronously. They also hide a goroutine's lifetime and leave no obvious place for cancellation.
+This is trivial to call concurrently. `FetchAsync`, a channel-returning variant and `Fetch(url, callback)` are awkward to call synchronously and hide a goroutine's lifetime.
 
 **The other choice is right** when the API inherently produces a stream of events or results that arrive over time. Then it may return a channel or an iterator, or take a callback, and it documents who closes or stops it. A handle that represents pending work can also be right when the result is consumed later by a different party: hashicorp/raft's `Apply` returns an `ApplyFuture`.
 
@@ -18,15 +18,15 @@ This is trivial to call concurrently. `FetchAsync`, a variant that returns a cha
 
 **Invariant 3:** you can say when every goroutine you start will exit, and something waits for it or is told when it exits. CRC asks to "make it clear when - or whether - they exit" `[crc #goroutine-lifetimes]` `[g #goroutine-lifetimes]`; requiring a waiter is our hardening `[house]`.
 
-Long-running work takes one of three shapes. Use one of them:
+Long-running work takes one of three call shapes. These are shapes of a function or method, not reasons to create a `Worker`, `Supervisor` or `Manager` type: a plain function is the first choice, and a type is for state its methods maintain.
 
-1. **`Run(ctx) error` that blocks.** It returns when ctx is cancelled or a fatal error occurs. This is the default for a service loop.
+1. **A function that blocks until ctx is done** and returns. This is the default for a service loop.
 
    ```go
-   func (p *Poller) Run(ctx context.Context) error {
+   func poll(ctx context.Context, c *http.Client, endpoints []string) error {
    	g, ctx := errgroup.WithContext(ctx)
-   	for _, ep := range p.Endpoints {
-   		g.Go(func() error { return p.poll(ctx, ep) })
+   	for _, ep := range endpoints {
+   		g.Go(func() error { return pollOne(ctx, c, ep) })
    	}
    	return g.Wait()
    }
@@ -57,7 +57,7 @@ Long-running work takes one of three shapes. Use one of them:
 
 3. **A constructor starts the worker, and `Close` stops it and waits.** Use this for background helpers owned by another object, such as a pool's reaper or a cache's expiry loop. Document in the constructor that it starts a goroutine.
 
-A `Start()` that launches a loop and returns, with no `Close`, leaves two questions unanswered: who stops the loop, and where its errors go. Don't write one.
+Don't write a `Start()` that launches a loop and returns with no `Close`: nobody stops it and its errors go nowhere.
 
 **Invariant 6: the program exits within a bound after a shutdown signal** `[house]`. "Finish what is in flight" must still end. Give the drain a context with a deadline, or a per-operation timeout. Library calls may block by design: `sql.DB.Close` waits for queries, bbolt's `Close` waits for transactions, and shape 3's `Close` waits for its worker. The bound belongs to `main`/`run`. If an operation can't be cancelled, such as a plain `io.Writer.Write`, let `run` return after the deadline and document what may be lost.
 
@@ -76,7 +76,15 @@ Worker-pool, executor and future types layered on top of these are rarely needed
 
 ## Channels and mutexes
 
-- **A mutex protects state. A channel hands off ownership, distributes work, or signals.** Effective Go's "share memory by communicating" comes with: "This approach can be taken too far. Reference counts may be best done by putting a mutex around an integer variable" `[eg #sharing]`. A goroutine plus a channel wrapped around a map to avoid a mutex is more code and more ways to deadlock `[house]`.
+"Do not communicate by sharing memory; instead, share memory by communicating" `[eg #sharing]`. Goroutines are cheap, "little more than the allocation of stack space" `[eg #goroutines]`, so a goroutine per request or per item is normal, as long as something bounds and waits for them.
+
+- **A mutex protects state. A channel hands off ownership, distributes work, or signals.** "This approach can be taken too far. Reference counts may be best done by putting a mutex around an integer variable" `[eg #sharing]`. "Channels orchestrate; mutexes serialize" `[prov]`. A goroutine plus a channel wrapped around a map to avoid a mutex is more code and more ways to deadlock `[house]`.
+- Idioms worth knowing before reaching for a library `[eg #channels]` `[eg #chan_of_chan]` `[eg #parallel]` `[eg #leaky_buffer]`:
+  - **Done signal:** `done := make(chan struct{})`; the goroutine closes it when finished.
+  - **Semaphore:** a buffered channel of capacity N; send to acquire, receive to release. Acquire *before* `go`, so the loop does not create unbounded goroutines.
+  - **Reply channel in a request:** a request struct carrying `reply chan Result` gives each caller its own answer path, a small RPC with no mutex.
+  - **Fan out and count:** start N pieces, then receive N completions (or use `errgroup`). Size CPU-bound work by `runtime.GOMAXPROCS(0)`, not a constant.
+  - **Free list:** a buffered channel with `select … default` on both ends is a bounded pool that never blocks.
 - Put a mutex directly above the fields it guards, and say what it guards in a comment `[house]`.
 - **The sender closes a channel**, and only when receivers need to know that no more values will come. Never close it from the receiver side. Every blocking send or receive in code that can be cancelled sits in a `select` with `<-ctx.Done()`.
 - If more than one lock can be held at once, document the order in which they are taken `[house]`.

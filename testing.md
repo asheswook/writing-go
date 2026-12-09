@@ -4,34 +4,21 @@ A Go test is ordinary Go. It calls the function, compares the result and reports
 
 ## Dependencies
 
-**Default: use the real dependency. If that is impractical, use a small hand-written fake. Do not use generated mocks.** `[house]`, consistent with `[crc #interfaces]` and `[g #interfaces]`
+**Default: test against the real dependency. Fake only what you cannot run, and fake it at the wire, not behind a new interface.** `[house]`, following `[crc #interfaces]` ("design the API so that it can be tested using the public API of the real implementation") and `[bp #use-real-transports]`
 
-This rule matters most because it reaches back into production code. Pulling an exported interface out of a type only so that a mock can be generated is the main way the interface-per-struct pattern gets into a Go codebase.
+Interfaces declared so that tests can substitute a fake are the main way ports and adapters get into Go code ([shapes.md](shapes.md#ports-per-package)).
 
-- Real dependencies are often cheap:
-  - `httptest.NewServer`
-  - `t.TempDir()`
-  - `fstest.MapFS`
-  - an in-memory or containerised database
-  - a real SQLite file
-- For outbound HTTP without a network, an `http.Client{Transport: roundTripFunc(...)}` exercises the real client code.
-- If you need a fake, put it behind an interface that the **consumer** declares, and give it real, simple behaviour:
+- Your own storage: a real SQLite file or bbolt DB in `t.TempDir()`, or a containerised Postgres. A shared helper that opens a fresh store per test is the whole test fixture.
+- Files: `t.TempDir()`, `fstest.MapFS` (anything taking an `fs.FS`).
+- A remote HTTP API: `httptest.NewServer` with a handler that answers like the service, passed as the client's base URL. Or `http.Client{Transport: roundTripFunc(...)}` when no listener is wanted. Both exercise the real client code.
+- A standard interface already in the signature (`io.Reader`, `http.Handler`, `fs.FS`): pass a `strings.Reader`, a `HandlerFunc`, a `MapFS`.
+- When a function takes a function value (`now func() time.Time`), pass a closure.
 
-  ```go
-  type fakeUsers map[string]*user.User
+If none of these works (a system that cannot run locally and has no HTTP surface), one small interface with the two or three calls you make, and a hand-written fake with real, simple behaviour, is acceptable. That is the exception, and it is one interface, not one per package.
 
-  func (f fakeUsers) User(_ context.Context, id string) (*user.User, error) {
-  	u, ok := f[id]
-  	if !ok {
-  		return nil, user.ErrNotFound
-  	}
-  	return u, nil
-  }
-  ```
+- Do not use generated mocks or expectation DSLs (`EXPECT().Times(1)`). They check which calls were made rather than what happened, and break on refactors that change nothing observable.
 
-- Expectation DSLs such as `EXPECT().Times(1)` check which calls were made rather than what happened. They break on refactors that change nothing observable.
-
-**The other choice is right** when the thing under test *is* the interaction. For example, "exactly one charge request is sent even under retries". Even then, a recording fake that counts calls usually reads better than a mock framework.
+**The other choice is right** when the thing under test *is* the interaction: "exactly one charge request is sent even under retries". An `httptest` handler that counts requests usually says this best.
 
 ## Assertions and comparison
 
@@ -66,11 +53,10 @@ if diff := cmp.Diff(want, got); diff != "" {
 `[house]`, combining `[doc: testing/synctest]` with exemplar practice. Go down this list and stop at the first option that works:
 
 1. **Pass the time as an argument**: `limiter.Allow(id, now)`. This is the simplest and fully deterministic.
-2. **Use an injected function field** (`now func() time.Time`), unexported and set by tests in the same package.
-3. **Use `testing/synctest`** (generally available in Go ≥ 1.25) for code that sleeps, uses tickers or waits on timeouts. Inside a bubble, time advances only when every goroutine is durably blocked. **Real network I/O, including `httptest.NewServer`, does not count as durably blocked.** Inside a bubble, use an in-memory transport such as `http.Client{Transport: roundTripFunc}` or `net.Pipe`. Do not use a real listener there.
-4. **Use a `Clock` interface** only when the code needs timers, tickers and `Now` together across package boundaries and synctest can't be used. tailscale's `tstime.Clock` is an example.
+2. **Use `testing/synctest`** (generally available in Go ≥ 1.25) for code that sleeps, uses tickers or waits on timeouts. Inside a bubble, time advances only when every goroutine is durably blocked. **Real network I/O, including `httptest.NewServer`, does not count as durably blocked.** Inside a bubble, use an in-memory transport such as `http.Client{Transport: roundTripFunc}` or `net.Pipe`. Do not use a real listener there.
+3. **An unexported `now func() time.Time` field**, only when synctest can't host the code (real network I/O). A `Clock` interface (tailscale's `tstime.Clock`) is for code that needs timers, tickers and `Now` together across packages.
 
-Avoid `time.Sleep` in tests to "wait for something to happen". Wait on a channel or condition, or use synctest. synctest works with local file I/O, including a pure-Go SQLite driver. When the code needs a real listener or network connection, which synctest cannot host, separate the two: test the loop body by calling it directly, and test the scheduling with synctest and a fake body. To test cancellation mid-operation, block inside the operation at a known point (a hook or a held lock) and cancel there. Random short timeouts followed by an invariant check pass even if nothing was ever cancelled at the interesting point. Run tests with `-race`, and use `-count=N` to look for flakiness.
+Avoid `time.Sleep` in tests to "wait for something to happen". Wait on a channel or condition, or use synctest. synctest works with local file I/O, including a pure-Go SQLite driver. When the code needs a real listener or network connection, which synctest cannot host, separate the two: test the loop body by calling it directly, and test the scheduling with synctest and a fake body. To test cancellation mid-operation, block inside the operation at a known point (a held lock, an `httptest` handler that waits on a channel) and cancel there. Random short timeouts followed by an invariant check pass even if nothing was ever cancelled at the interesting point. Run tests with `-race`, and use `-count=N` to look for flakiness.
 
 - `t.Context()` (Go ≥ 1.24) is cancelled *before* `t.Cleanup` functions run, so don't use it inside a cleanup [doc: `testing`].
 - For benchmarks, prefer `for b.Loop()` (Go ≥ 1.24) in new code. Benchmarks that size fixtures from `b.N` need restructuring before you convert them.

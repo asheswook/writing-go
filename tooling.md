@@ -6,7 +6,7 @@ A linter has no judgment. What it can do is catch some of the habits this guide 
 //nolint:ireturn // picks an implementation at run time
 ```
 
-A codebase with a handful of reasoned `nolint` comments is in good shape. One that adds them only to silence the tool is telling you the tripwire is in the wrong place. Change the configuration instead.
+A handful of reasoned `nolint` comments is healthy. Many unreasoned ones mean the tripwire is in the wrong place; change the configuration.
 
 ## Baseline (every project)
 
@@ -26,21 +26,21 @@ Since Go 1.26, `go fix` hosts the modernize analyzers. Each fix is gated on the 
 
 ## Optional tripwires
 
-[golangci.yml](golangci.yml) adds linters that catch some Java-shaped habits. It was checked against golangci-lint v2.15.0: `config verify` passes, the guide's own examples (read-path `Close`, `Body.Close`, `tx.Rollback`, the `Shutdown` example) produce no findings, and each enabled check fires on a Java-shaped sample.
+[golangci.yml](golangci.yml) adds linters that catch some Java-shaped habits. It was checked against golangci-lint v2.15.0 (v3, 2026-12-09): `config verify` passes, the guide's compiled examples produce no findings, and a ports-shaped sample triggers `interfacebloat`, `iface` (`identical`, `opaque`) and `unused`.
 
 | Habit | Linter | Notes |
 |---|---|---|
 | A function returns an interface | `ireturn` | Allows `anon`, `error`, `empty`, `stdlib`, `generic` |
-| A large interface | `interfacebloat` | `max: 5`. The stdlib has `context.Context` (4) and `net.Conn` (8) |
+| A large interface | `interfacebloat` | `max: 3`. The stdlib has `context.Context` (4) and `net.Conn` (8); protocols with many implementations earn a `nolint` with that reason. A port that mirrors one store does not |
 | `context.Context` stored in a struct | `containedctx` | |
 | `init()` | `gochecknoinits` | |
 | `==` or a type assertion on an error | `errorlint` | Set `errorf: false`: `%v` is a legitimate choice. Exempts only allow-listed stdlib calls; `== io.EOF` after a call it does not know about is flagged, so use `errors.Is` there or justify inline |
 | Receiver names, package names, error strings, error flow, ctx position | `revive` | `package-naming` with `check-extra-bad-name` catches `util(s)`, `common`, `misc`, `types`, `interfaces`, `api`, `helpers`, `models` |
-| Unexported interface in an exported signature | `iface` (`unexported`) | See [design.md](design.md#interfaces), step 3 |
+| Interfaces nothing in the package uses, the same method list declared twice, a constructor returning an interface with one implementation | `iface` (`unused`, `identical`, `opaque`) | Per-package scope: it cannot see the same port declared in several packages; review catches that |
 | DI containers, stream helpers, mock generators | `depguard` | Lists are per project |
 
-We do not enable `gochecknoglobals`. It flags every package-level variable except a few patterns, including immutable lookup tables and shared HTTP clients, so it produces more noise than signal.
+We do not enable `gochecknoglobals`: it flags immutable tables and shared clients too, more noise than signal.
 
 ## What no linter catches
 
-Most of what this guide is about: layered packages, interfaces declared next to their only implementation or extracted for mocking, builders, DTO/mapper triples, generic repositories, getter/setter pairs, goroutines nobody waits for, unbounded shutdown, and unchecked write-path `Close` (the preset hides it). Review with the questions in [README.md](README.md).
+Most of what this guide is about: the shapes in [shapes.md](shapes.md) (per-package ports, composite ports, identifier-first APIs, command objects, plumbing in domain packages, forwarding service structs), layered packages, builders, DTO/mapper triples, generic repositories, getter/setter pairs, goroutines nobody waits for, unbounded shutdown, and unchecked write-path `Close` (the preset hides it). A `//nolint:interfacebloat` on an interface with one implementation is worth a search. Review with the questions in [README.md](README.md).

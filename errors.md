@@ -27,17 +27,19 @@ Error strings start with a lower-case letter, unless the first word is a proper 
 
 ## Kinds of error
 
-**Default: three kinds are enough.** `[house]`, reflecting stdlib practice
+**Default: errors are opaque. Add a sentinel or a type only when a caller branches on it today.** `[house]`, reflecting stdlib practice; "Don't just check errors, handle them gracefully" `[prov]`
 
 | Kind | Use it when | Example |
 |---|---|---|
-| Opaque | Callers only need to know that it failed | `fmt.Errorf("parse %s: %v", name, err)` |
-| Sentinel | Callers branch on the condition | `var ErrNotFound = errors.New("user: not found")` |
-| Type | Callers need data from the error | `type ParseError struct{ Line int; Err error }` |
+| Opaque (the default) | Callers only need to know that it failed | `fmt.Errorf("parse %s: %v", name, err)` |
+| Sentinel | A caller does something different for this condition | `var ErrNotFound = errors.New("user: not found")` |
+| Type | A caller needs data from the error | `os.PathError{Op, Path, Err}` |
 
-- **Type versus sentinel.** If a caller would need to read a field (which placeholder, which line, which channels failed), use a type. If a caller would only ask "was it this?", use a sentinel.
+A package does not need its own error vocabulary. An `errors.go` with a sentinel for every failure, none of which any caller checks, is API with no user.
+
+- **Type versus sentinel.** If a caller would need to read a field (which path, which line), use a type. `os.PathError` is Effective Go's example: it carries the operation and the path, so `open /etc/passwx: no such file or directory` is useful far from the call `[eg #errors]`. If a caller would only ask "was it this?", use a sentinel.
 - **Several causes.** A domain error that wraps several failures can implement `Unwrap() []error` so that `errors.Is` and `errors.As` see each one (Go ≥ 1.20). `errors.Join` covers the simple case when the causes have no other data.
-- **Don't build exception hierarchies.** For example, `AppError` ← `NotFoundError` ← `UserNotFoundError`, each carrying an HTTP status, plus an "is any error from this package" umbrella. A hierarchy like that mixes two questions. *What went wrong* belongs to the package that produced the error. *How to present it* belongs to the edge that reports it, usually one `switch` that maps `user.ErrNotFound` to 404. `err != nil` already answers "is any error".
+- **Don't build exception hierarchies** (`AppError` ← `NotFoundError` ← `UserNotFoundError`, each with an HTTP status). *What went wrong* belongs to the package that produced the error; *how to present it* belongs to the edge, usually one `switch` that maps `user.ErrNotFound` to 404.
 
 **When the other choice is right.** A package whose callers really do need a machine-readable code (an RPC status, a SQLSTATE, an operation kind) should have one error type that carries it. upspin's `errors.Error{Kind, Op, …}`, used across the codebase, is a deliberate design of this kind.
 
@@ -79,6 +81,6 @@ Error strings start with a lower-case letter, unless the first word is a proper 
 - **API misuse or an impossible state**, the kind a caller could only cause through a bug. `semaphore.NewWeighted` panics on a negative size, and the reflect package panics on misuse `[bp #when-to-panic]`. A constructor or function that has an error result returns an error for bad options rather than panicking, because options often come from configuration `[house]`.
 - **A program that cannot start.** Failing during initialisation is fine `[eg #panic]`.
 - **`Must` functions** on input known to be valid in advance `[g #must-functions]`.
-- **Inside a parser or interpreter,** to unwind deep recursion with `recover`, as `encoding/json` and `text/template` do, provided "these panics are never allowed to escape across package boundaries" `[eg #recover]` `[bp #when-to-panic]` (Invariant 8).
+- **Inside a parser or interpreter,** to unwind deep recursion with `recover`, as `encoding/json` and `text/template` do. Panic with an unexported error type and recover in a deferred function at the exported entry point, which sets the named `err` result and re-panics on anything else. "It should be used only within a package" `[eg #recover]` `[bp #when-to-panic]` (Invariant 8).
 
 Don't recover panics from other packages' code to keep a service running unless you have a concrete reason. A recovered panic hides a bug. `net/http` recovers per request, and that is a deliberate exception.
