@@ -194,7 +194,7 @@ Open residue:
   - V2: a scheduler library with a pluggable history store and an injectable clock.
   - V3: a Spring billing port with **two payment gateways**.
 - Raw output is in `go-style-eval/round3/`. Grading is split per submission in `review3/` (Opus) and `review3-fable.md`.
-- Fable graded all 16 submissions. Opus graded 15; Q12 (sol-none) is pending and does not affect the v3.2/v2.4 comparison.
+- Both graders scored all 16 submissions.
 - Seven Sonnet runs were cancelled externally mid-task and then resumed in their own sessions.
 
 **Scores** (mean out of 90: Opus / Fable / average) and Fable's defect counts:
@@ -204,13 +204,13 @@ Open residue:
 | Sol | **v3.2** | 65.0 | **69.0** | 67.0 | **1** | 0 | 0 | **7** |
 | Sol | v2.4 | 65.0 | 67.5 | 66.2 | 4 | 1 | 0 | 10 |
 | Sol | B | 75.5 | 64.5 | 70.0 | 4 | 1 | 0 | 14 |
-| Sol | none | 64.0* | 62.0 | 63.0 | 5 | 0 | 2 | 14 |
+| Sol | none | 57.5 | 62.0 | 59.8 | 5 | 0 | 2 | 14 |
 | Sonnet | **v3.2** | 83.0 | **67.0** | **75.0** | **2** | 12 | 6 | **23** |
 | Sonnet | v2.4 | 83.0 | 65.5 | 74.2 | 4 | 11 | 5 | 25 |
 | Sonnet | B | 82.5 | 65.5 | 74.0 | 4 | 11 | 6 | 27 |
 | Sonnet | none | 72.5 | 58.0 | 65.2 | **31** | 11 | 6 | 50 |
 
-\* Opus Q12 is pending, so this value is Q14 alone.
+Opus Q12 scored 51 and was received after the first write-up. Opus has now graded all 16 submissions. Opus counted 47 missing doc comments in Q12; Fable's sum is used in the table.
 
 **Mechanical shape counts** (`shape.go`, summed over 3 tasks × 2 samples):
 
