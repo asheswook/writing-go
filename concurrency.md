@@ -91,7 +91,7 @@ Worker-pool and executor types on top of these are rarely needed `[house]`.
 
 ## Context
 
-- **Invariant 4:** ctx first; any network, RPC or database call on a caller's behalf takes one `[crc #contexts]` `[g #contexts]`. Local I/O often doesn't (`io.Reader.Read`, `os.ReadFile`), nor does a short mutex wait. Don't store a ctx in a struct, except to match an existing interface; handlers use `r.Context()`, tests `t.Context()`.
+- **Invariant 4:** ctx first; any network, RPC or database call on a caller's behalf takes one, except lifecycle methods such as `Serve` and `Close` `[crc #contexts]` `[g #contexts]`. Local I/O often doesn't (`io.Reader.Read`, `os.ReadFile`), nor does a short mutex wait. Don't store a ctx in a struct, except to match an existing interface; handlers use `r.Context()`, tests `t.Context()`.
 - **Invariant 5:** no custom Context types `[g #custom-contexts]`. chi keeps routing state *inside* a standard context (`chi.RouteContext(ctx)`).
 - `ctx.Value` is for request-scoped data that crosses API boundaries, such as trace IDs. It is not a way to pass parameters `[doc: context]`.
 - Work that must outlive the request, such as recording the result of a charge after the client disconnects: use `context.WithoutCancel(ctx)` and add your own timeout (Go ≥ 1.21).

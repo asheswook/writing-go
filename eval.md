@@ -168,3 +168,19 @@ Word count: guidance (excluding sources.md and eval.md) 11,993 → about 10,450.
 - Lint (golangci-lint v2.15.0, this golangci.yml): `config verify` passes. The guide's examples produce **0 issues**, including the `#generality` shape; the two shared interfaces carry `//nolint:interfacebloat` with a reason. A per-package-ports sample produces 3 findings: `interfacebloat` on a 4-method port, `iface identical` on two identical ports in one package. A small port redeclared in a *second* package produces none; no configured linter sees across packages, which tooling.md says.
 
 **v3.1 is unmeasured**, as v3 was. The round-3 plan above stands. Add a two-backend task to it, because that is the case v2.4, v3 and knowledge-tree all got wrong in different ways.
+
+### v3.1 verdict and v3.2 (2026-12-09)
+
+Fable: **YES** on v3.1. It endorses v3.1 over v2.4 and B, on condition that round 3 does not show v3.1 below v2.4. Three items were fixed in v3.2:
+- Opening per-request handles across two backends. A parent interface does not compile, because Go has no covariant returns. Two options work: a func bridge, which must return an explicit nil, or driver-style interface returns with `nolint:ireturn`.
+- The `wrap(ctx, op, err)` ban was wrong. A helper called at the return keeps the failure path visible, as `net`'s `wrapSyscallError` does.
+- Shared storage encoding has a third home: a small package that both stores import.
+- The lifecycle exception was restored to Invariant 4 in concurrency.md.
+
+Open residue:
+- raft is a library plug-in point. upspin is a closer exemplar.
+- The Google quote should include its "interface is the product" condition.
+- The `ireturn` claim does not hold for constructors that return the package's own interface.
+- Counts depend on how they are measured.
+- The shapes.md domain maps one-to-one onto knowledge-tree. Round 3 should use a structurally different domain.
+- Size is +924 words over v2.4, with no measured defect behind the increase.

@@ -76,7 +76,7 @@ type Warehouse interface {
 }
 ```
 
-Each store's `(*DB).Warehouse` still returns its own concrete `*Warehouse`; `main` opens one store and passes the handle down. `picking.Pick` takes an `inventory.Warehouse`; so does `restock`. Nobody redeclares it. A capability only one backend has is an optional interface checked with comma-ok, as raft does with `MonotonicLogStore`. If the backends turn out to differ only in SQL text, fold them into one concrete type with a dialect inside, as `database/sql` does ([design.md](design.md#dependencies)).
+Each store's `(*DB).Warehouse` still returns its own concrete `*Warehouse`. When `main` opens one warehouse at start-up, it passes that handle down. When handles are opened per request, a parent `inventory.Store` interface over those methods does not compile, because Go has no covariant returns. Two options work: pass a func value from `main`, `open func(name string) (inventory.Warehouse, error)`, whose body returns an explicit `nil, err` on failure (returning the store's nil `*Warehouse` yields a non-nil interface); or let the stores' `Warehouse` methods return the interface, as `driver.Conn.Begin` returns `driver.Tx`, with a `//nolint:ireturn` that says so. `picking.Pick` takes an `inventory.Warehouse`; so does `restock`. Nobody redeclares it. A capability only one backend has is an optional interface checked with comma-ok, as raft does with `MonotonicLogStore`. If the backends turn out to differ only in SQL text, fold them into one concrete type with a dialect inside, as `database/sql` does ([design.md](design.md#dependencies)).
 
 ## Composite port interfaces
 
@@ -174,7 +174,7 @@ type Item struct{ SKU, Name string; Dims [3]int }
 func (it Item) Volume() int { return it.Dims[0] * it.Dims[1] * it.Dims[2] }
 ```
 
-Column encodings, scanners and write plans go unexported in each store package, next to their SQL. If both stores need the same one and it is pure data, it may live in the domain package as a method (`Item.MarshalText`), not as a storage helper.
+Column encodings, scanners and write plans go unexported in each store package, next to their SQL. If both stores must encode identically, put the shared encoding in a small package both import, named for what it encodes (`invcodec`), not in the domain package. A pure-data encoding may instead be a method on the domain type (`Item.MarshalText`).
 
 ## Forwarding structs
 
