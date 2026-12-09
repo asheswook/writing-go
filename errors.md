@@ -1,6 +1,6 @@
 # Errors
 
-Go treats failure as an ordinary value that the caller inspects. Most of what makes error handling feel foreign in translated code comes from trying to get exceptions back.
+Errors are values the caller inspects, not exceptions.
 
 ## Handling
 
@@ -14,11 +14,11 @@ Go treats failure as an ordinary value that the caller inspects. Most of what ma
 Use this procedure whenever you pass an error upward `[bp #adding-information-to-errors]`:
 
 1. **Is there anything to add?** If the only thing you would say is "it failed", `return err`.
-2. **Add what this function was doing**, in lower case: `fmt.Errorf("load config: %w", err)`. Don't repeat what the inner error already says; `os` errors already include the path, for example. Prefer leaving out stop words such as "failed to", "couldn't" and "unable to", because they stack up into `failed to X: failed to Y: …`. This is a default. Some well-written code uses them.
+2. **Add what this function was doing**, in lower case: `fmt.Errorf("load config: %w", err)`. Don't repeat what the inner error says (`os` errors include the path). Prefer no "failed to", which stacks into `failed to X: failed to Y`.
 3. **Choose `%w` or `%v`:**
    - **`%w`** when callers should be able to inspect the cause with `errors.Is` or `errors.As`. The cause then becomes part of your API, so document it and test it.
-   - **`%v`** when the cause is an implementation detail whose text helps but whose identity you don't want to commit to. This applies especially at system boundaries (RPC, IPC, storage), where you translate domain errors into your own canonical set.
-      - **Exception:** cancellation must remain visible (Invariant 9). Even when you use `%v` for a driver error, if the operation stopped because the caller's context ended, return an error that satisfies `errors.Is(err, ctx.Err())`. For example, check `if ctx.Err() != nil { return fmt.Errorf("save order: %w", ctx.Err()) }` before translating.
+   - **`%v`** when the cause is an implementation detail, especially at system boundaries (RPC, storage) that translate errors into their own set.
+      - **Exception:** cancellation must remain visible (Invariant 9). If the operation stopped because the caller's context ended, return an error that satisfies `errors.Is(err, ctx.Err())`. Write the check inline at the one or two boundary returns that translate driver errors: `if ctx.Err() != nil { return fmt.Errorf("save order: %w", ctx.Err()) }`. A `wrap(ctx, op, err)` helper called on every return hides each function's failure path and is the `Try` pattern again; if many returns need the check, the translation belongs in one place, such as the store's query helper.
 4. **Placement:** put `%w` at the end (`"...: %w"`). A sentinel may go first: `fmt.Errorf("%w: bad header %q", ErrParse, h)` `[bp #placement-of-w-in-errors]`.
 
 A boundary package may name itself as the origin (`sqlite: ...`) `[eg #errors]`; callers above it add only their operation.
@@ -47,16 +47,15 @@ A package does not need its own error vocabulary. An `errors.go` with a sentinel
 
 ## Inspecting
 
-- **Use `errors.Is`** for sentinels, and **`errors.As`** or **`errors.AsType[T]`** (Go ≥ 1.26) for types, because wrapping breaks `==` and type assertions `[doc: errors]`.
-- **The exception is a producer that documents an unwrapped sentinel.** `io.Reader` "must return EOF itself, not an error wrapping EOF, because callers will test for EOF using ==" `[doc: io]`. Using `==` is correct there, and it is what the standard library does. Elsewhere, for example `sql.ErrNoRows` (unwrapped in practice, but not promised), use `errors.Is`.
+- **Use `errors.Is`** for sentinels, and **`errors.As`** or **`errors.AsType[T]`** (Go ≥ 1.26) for types; wrapping breaks `==` `[doc: errors]`. The exception is a documented unwrapped sentinel: `io.Reader` "must return EOF itself … because callers will test for EOF using ==" `[doc: io]`.
 - Don't compare error strings in code or in tests. Test the semantics with `errors.Is` or `errors.As`. Checking that a message *contains* something, such as a parameter name, is fine `[tc #test-error-semantics]`.
 
 ## Cleanup and Close
 
 `[house]`, following the stdlib (`os.WriteFile`) and the `std-error-handling` exclusions in golangci-lint.
 
-- **Read paths:** `defer f.Close()` with the error ignored is fine. Nothing that was read depends on the close succeeding.
-- **Write paths:** the `Close` error can mean data was lost, so check it. The stdlib pattern from `os.WriteFile`:
+- **Read paths:** `defer f.Close()`, error ignored.
+- **Write paths:** the `Close` error can mean lost data; check it, as `os.WriteFile` does:
 
   ```go
   _, err = f.Write(data)
@@ -66,7 +65,7 @@ A package does not need its own error vocabulary. An `errors.go` with a sentinel
   return err
   ```
 
-  In a function with a named result, a deferred closure that sets `err` when it is nil does the same job. Naming a result so that a deferred closure can change it "is always OK" `[crc #named-result-parameters]`.
+  Or a deferred closure that sets a named `err` result when it is nil `[crc #named-result-parameters]`.
 - **`database/sql`:** `defer tx.Rollback()` is safe after `Commit`, and its error can be ignored.
 - **HTTP response bodies** are always closed. Read or discard the body if you want the connection reused.
 
@@ -83,4 +82,4 @@ A package does not need its own error vocabulary. An `errors.go` with a sentinel
 - **`Must` functions** on input known to be valid in advance `[g #must-functions]`.
 - **Inside a parser or interpreter,** to unwind deep recursion with `recover`, as `encoding/json` and `text/template` do. Panic with an unexported error type and recover in a deferred function at the exported entry point, which sets the named `err` result and re-panics on anything else. "It should be used only within a package" `[eg #recover]` `[bp #when-to-panic]` (Invariant 8).
 
-Don't recover panics from other packages' code to keep a service running unless you have a concrete reason. A recovered panic hides a bug. `net/http` recovers per request, and that is a deliberate exception.
+Don't recover other packages' panics to keep a service running; it hides a bug. `net/http`'s per-request recover is a deliberate exception.

@@ -14,7 +14,7 @@ Interfaces declared so that tests can substitute a fake are the main way ports a
 - A standard interface already in the signature (`io.Reader`, `http.Handler`, `fs.FS`): pass a `strings.Reader`, a `HandlerFunc`, a `MapFS`.
 - When a function takes a function value (`now func() time.Time`), pass a closure.
 
-If none of these works (a system that cannot run locally and has no HTTP surface), one small interface with the two or three calls you make, and a hand-written fake with real, simple behaviour, is acceptable. That is the exception, and it is one interface, not one per package.
+When the real thing cannot run locally, or is too slow to run in every test, a hand-written in-memory implementation with real, simple behaviour is fine (raft's `InmemStore`). It implements the interface that already exists (the shared one of [design.md](design.md#dependencies), or one small one for a remote system), not a new one per package, and the same contract tests run against it and the real implementation.
 
 - Do not use generated mocks or expectation DSLs (`EXPECT().Times(1)`). They check which calls were made rather than what happened, and break on refactors that change nothing observable.
 
@@ -53,8 +53,9 @@ if diff := cmp.Diff(want, got); diff != "" {
 `[house]`, combining `[doc: testing/synctest]` with exemplar practice. Go down this list and stop at the first option that works:
 
 1. **Pass the time as an argument**: `limiter.Allow(id, now)`. This is the simplest and fully deterministic.
-2. **Use `testing/synctest`** (generally available in Go ≥ 1.25) for code that sleeps, uses tickers or waits on timeouts. Inside a bubble, time advances only when every goroutine is durably blocked. **Real network I/O, including `httptest.NewServer`, does not count as durably blocked.** Inside a bubble, use an in-memory transport such as `http.Client{Transport: roundTripFunc}` or `net.Pipe`. Do not use a real listener there.
-3. **An unexported `now func() time.Time` field**, only when synctest can't host the code (real network I/O). A `Clock` interface (tailscale's `tstime.Clock`) is for code that needs timers, tickers and `Now` together across packages.
+2. **Use an unexported function field** (`now func() time.Time`) set by tests in the same package.
+3. **Use `testing/synctest`** (Go ≥ 1.25) for code that sleeps, uses tickers or waits on timeouts. Time advances only when every goroutine in the bubble is durably blocked. **Real network I/O, including `httptest.NewServer`, is not durably blocked**; inside a bubble use `http.Client{Transport: roundTripFunc}` or `net.Pipe`.
+4. **A `Clock` interface** only for timers, tickers and `Now` together across packages where synctest can't be used (tailscale's `tstime.Clock`).
 
 Avoid `time.Sleep` in tests to "wait for something to happen". Wait on a channel or condition, or use synctest. synctest works with local file I/O, including a pure-Go SQLite driver. When the code needs a real listener or network connection, which synctest cannot host, separate the two: test the loop body by calling it directly, and test the scheduling with synctest and a fake body. To test cancellation mid-operation, block inside the operation at a known point (a held lock, an `httptest` handler that waits on a channel) and cancel there. Random short timeouts followed by an invariant check pass even if nothing was ever cancelled at the interesting point. Run tests with `-race`, and use `-count=N` to look for flakiness.
 

@@ -26,21 +26,21 @@ Since Go 1.26, `go fix` hosts the modernize analyzers. Each fix is gated on the 
 
 ## Optional tripwires
 
-[golangci.yml](golangci.yml) adds linters that catch some Java-shaped habits. It was checked against golangci-lint v2.15.0 (v3, 2026-12-09): `config verify` passes, the guide's compiled examples produce no findings, and a ports-shaped sample triggers `interfacebloat`, `iface` (`identical`, `opaque`) and `unused`.
+[golangci.yml](golangci.yml) adds linters that catch some Java-shaped habits. Checked against golangci-lint v2.15.0 on 2026-12-09 (v3.1): `config verify` passes; the guide's compiled examples produce no findings other than the reasoned `nolint` in shapes.md; a per-package-ports sample produces findings only where the ports are large or duplicated in one package (see eval.md).
 
 | Habit | Linter | Notes |
 |---|---|---|
 | A function returns an interface | `ireturn` | Allows `anon`, `error`, `empty`, `stdlib`, `generic` |
-| A large interface | `interfacebloat` | `max: 3`. The stdlib has `context.Context` (4) and `net.Conn` (8); protocols with many implementations earn a `nolint` with that reason. A port that mirrors one store does not |
+| A large interface | `interfacebloat` | `max: 3`. It fires on real protocols: 27 of 198 exported interfaces in the Go 1.26 standard library, outside `internal`, `cmd` and `vendor` (14%), have more than 3 methods (`context.Context`, `net.Conn`, `slog.Handler`). Expect a `nolint` on a protocol, and on the one shared interface of two real implementations, with that reason. A reason that lists consumers ("picking + restock") is a port |
 | `context.Context` stored in a struct | `containedctx` | |
 | `init()` | `gochecknoinits` | |
 | `==` or a type assertion on an error | `errorlint` | Set `errorf: false`: `%v` is a legitimate choice. Exempts only allow-listed stdlib calls; `== io.EOF` after a call it does not know about is flagged, so use `errors.Is` there or justify inline |
 | Receiver names, package names, error strings, error flow, ctx position | `revive` | `package-naming` with `check-extra-bad-name` catches `util(s)`, `common`, `misc`, `types`, `interfaces`, `api`, `helpers`, `models` |
-| Interfaces nothing in the package uses, the same method list declared twice, a constructor returning an interface with one implementation | `iface` (`unused`, `identical`, `opaque`) | Per-package scope: it cannot see the same port declared in several packages; review catches that |
+| The same method list declared twice in one package | `iface` (`identical`) | Per-package: the same port declared in several packages is not seen. `opaque` and `unused` are off: they flag Effective Go's `#generality` shape and interfaces consumed in other packages |
 | DI containers, stream helpers, mock generators | `depguard` | Lists are per project |
 
 We do not enable `gochecknoglobals`: it flags immutable tables and shared clients too, more noise than signal.
 
 ## What no linter catches
 
-Most of what this guide is about: the shapes in [shapes.md](shapes.md) (per-package ports, composite ports, identifier-first APIs, command objects, plumbing in domain packages, forwarding service structs), layered packages, builders, DTO/mapper triples, generic repositories, getter/setter pairs, goroutines nobody waits for, unbounded shutdown, and unchecked write-path `Close` (the preset hides it). A `//nolint:interfacebloat` on an interface with one implementation is worth a search. Review with the questions in [README.md](README.md).
+Most of what this guide is about: the shapes in [shapes.md](shapes.md) (ports declared per package, an interface composed only by embedding other interfaces plus a few methods, identifier-first APIs, dependencies in argument structs, plumbing in domain packages, forwarding structs), layered packages, builders, DTO/mapper triples, generic repositories, getter/setter pairs, goroutines nobody waits for, unbounded shutdown, and unchecked write-path `Close` (the preset hides it). A `//nolint:interfacebloat` whose reason names consumers is worth a search. Review with the questions in [README.md](README.md).

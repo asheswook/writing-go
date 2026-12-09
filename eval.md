@@ -84,8 +84,8 @@ Not a measured round. The user read a real codebase written under v2.4 (knowledg
 
 - `growth`, `retrieval`, `worker` and `server` each declare their own `Store` and `Embedder` interfaces. Three `Embedder`s are identical.
 - `worker.Store` embeds `growth.Store` and `retrieval.Store` and adds 4 methods; `worker.QueueStore` embeds that and adds 3 more; `server.Store` has 8 methods. Four interfaces carry `//nolint:interfacebloat`, one of them the shared store contract in `storetest`.
-- 17 of 24 store methods take `workspace string` as their first argument after ctx.
-- The domain package `tree` holds `JSONColumn`, `TextColumn`, `PlanWrite` and `StoreVector`, and 77 exported struct types, including per-call `XRequest`/`XResult` pairs (`ApplyRequest`/`ApplyResult`, `SearchRequest`/`SearchResult`, `VectorsRequest`/`VectorsResult`, …).
+- 22 of 24 exported `sqlite.Store` methods take `workspace string` as their first argument after ctx. (v3 said 17; corrected in v3.1.)
+- The domain package `tree` holds `JSONColumn`, `TextColumn`, `PlanWrite` and `StoreVector`, and 75 exported struct types (71 outside `tree/bm25`; v3 said 77), including per-call `XRequest`/`XResult` pairs (`ApplyRequest`/`ApplyResult`, `SearchRequest`/`SearchResult`, `VectorsRequest`/`VectorsResult`, …).
 - `growth.Input` and `retrieval.Input` are command objects carrying the store, the embedder, the model and the arguments.
 - `Supervisor` and `Worker` hold their dependencies as exported fields and are wired in `main`.
 
@@ -130,3 +130,41 @@ None of this broke a v2.4 rule. Most of it followed one: each port was a "small 
 Validation: every `[eg]`, `[crc]`, `[g]`, `[bp]`, `[tc]` anchor was checked against the live pages' `id` attributes on 2026-12-09; the design.md and shapes.md Go examples (handle chains on bbolt and database/sql, `ByteSlice`, `Sequence`, `HandlerFunc`, `Counter`, the `io.Copy` upgrade, enum `String`, `run`, the notes packages, channel idioms, `serve`) compile and pass `go vet` in a scratch module with Go 1.26.
 
 **v3 is unmeasured.** It is a response to one reader's review of one codebase, not to a blind round. Round 3 should include a multi-package task (at least three packages sharing a store and one external client) so that per-package ports can appear, an arm with v2.4, and a count of: interfaces per implementation, methods per interface, id-first parameters, and `Input`/`Request` types for in-process calls. If v3 does not reduce these against v2.4, its additions are candidates for deletion like any other rule.
+
+## v3.1 (2026-12-09)
+
+### Trigger
+
+A Fable review of v3 said NO, with three blockers. The user checked blocker 1 in knowledge-tree: of 37 same-named functions in its `sqlite` and `postgres` stores, 17 differ by more than 30% (locking, time arithmetic, vector encoding, queue SQL). v3's first recommendation for two backends, "one concrete type with the difference inside", would there be a rewrite of about 2,500 lines. It is not the general answer.
+
+### Correcting the v3 trigger
+
+The v3 entry attributed knowledge-tree's shape to v2.4's consumer-interface procedure. That was partly wrong:
+
+- Round 2 found **zero** single-implementation interfaces in any v2 run. v2.4's rule did not produce ports in measured output.
+- knowledge-tree had two real backends, and its own `docs/PORTING.md` says "Same method set on two concrete types (no shared interface package)". With a shared interface forbidden by the project and two implementations to support, consumer-declared interfaces were the only option left, and the guide's consumer rule supplied the form. The cause is the project rule together with the guide's silence on the two-backend case, not the consumer rule alone.
+
+### Changes
+
+| Blocker | v3 | v3.1 |
+|---|---|---|
+| 1. Two backends | "Make the difference internal" first; "one small interface at the point of substitution" | Order: (1) small difference → one concrete type, as `database/sql`; (2) differences throughout → **one shared interface, declared once**, on the handle, grouped by resource, even if large (`[g #interfaces]` producer may export "to prevent interface redefinition bloat"; `[bp #interface-ownership-and-visibility]`); (3) never a port per consumer. shapes.md "Two backends" uses raft's `LogStore`/`StableStore` (`_refs/hashicorp_raft/log.go`, `stable.go`, `api.go`, `inmem_store.go`, `log_cache.go`). Examples no longer assume one SQLite backend |
+| 1. Cycle citation | `[bp #avoiding-circular-dependencies]` cited for a claim it contradicts | Tagged `[house]`; added to sources.md "Where we differ" |
+| 2. Lint | `iface: [unused, identical, opaque]` | `identical` only (`opaque` flags EG `#generality`, `unused` flags interfaces consumed elsewhere). `interfacebloat` stays at 3, with tooling.md stating it fires on 27 of 198 exported stdlib interfaces and that a reasoned `nolint` is expected on protocols and on the shared two-backend interface |
+| 3a. Required fields | "Zero value is about data", no flip | Exported fields are options with documented zero behaviour; required values are parameters; if a required value must be a field, misuse errors on first use (`httputil.ReverseProxy`, `exec.Cmd`); typed-nil trap |
+| 3b. Command objects | "Don't wrap inputs in an Input struct" | "Don't put dependencies in an argument struct"; plain-argument structs fine for long lists or same-typed neighbours `[bp #function-argument-lists]`; `http.Client.Do(req)` reconciled |
+| 3c. Test hooks | No flip | Restored: exported nil-means-default fields callers need (`tls.Config.Time`, `x509.VerifyOptions.CurrentTime`) |
+| 3d. DI, builders | No flips | Restored: generated wiring for very large programs; `strings.Builder` |
+| 3e. Layer words | No flip | Restored gRPC `Service`; conventions.md suffix list qualifies `Service` and `Request`/`Response` |
+
+Residue fixed: README `nolint` example now shows the shared-interface case; errors.md says how to keep cancellation visible without a `wrap(ctx, op, err)` helper; testing.md allows an in-memory implementation of an existing interface for slow dependencies (raft's `InmemStore`); the testing.md time order is back to v2.4's (argument, func field, synctest, Clock), because v3 reordered it without evidence; design.md's `#generality` reading and `init` no-I/O clause are tagged `[house]`; "as small as it can be" is attributed to `[g]`/`[prov]`, with `[eg]` quoted only for "one or two methods are common"; `sql.Scanner`/`driver.Valuer` added to the standard-interfaces table; package-name contradictions with shapes.md removed; the `*Workspace` constructor now validates the name (no "no I/O, cheap" handle that never checks); duplicate tool-enforced rows removed from conventions.md; concurrency.md's reply-channel struct is called data in flight, consistent with the argument-struct rule. The shapes.md running example is now an inventory service (warehouses, SKUs, carrier rates), not knowledge-tree's domain.
+
+Word count: guidance (excluding sources.md and eval.md) 11,993 → about 10,450. v2.4 was 9,532.
+
+### Validation
+
+- Anchors: 107 unique `[eg]`/`[crc]`/`[g]`/`[bp]`/`[tc]` anchors, all present as `id` attributes on the live pages; internal links resolve; the FAQ `#nil_error` anchor resolves.
+- Compiled: a scratch module (Go 1.26.5, bbolt v1.4.3, x/sync v0.25.0) with design.md's examples (bolt and sql chains, `Set`, `ByteSlice`, `MyString`, `HandlerFunc`, `IntSlice` conversion, `io.Copy` upgrade, the `#generality` constructor returning `hash.Hash32`, a `Proxy` with a required field checked on use and a func-typed optional hook, enum, `run`, inline cancellation check), every shapes.md "after" (packages `inventory`, `stock`, `sqlite`, `postgres`, `rates`, `orders`, `picking`, `fulfil`, `web`, and a restatement of raft's `LogStore` with the `MonotonicLogStore` upgrade), and concurrency.md's examples. `go vet` passes.
+- Lint (golangci-lint v2.15.0, this golangci.yml): `config verify` passes. The guide's examples produce **0 issues**, including the `#generality` shape; the two shared interfaces carry `//nolint:interfacebloat` with a reason. A per-package-ports sample produces 3 findings: `interfacebloat` on a 4-method port, `iface identical` on two identical ports in one package. A small port redeclared in a *second* package produces none; no configured linter sees across packages, which tooling.md says.
+
+**v3.1 is unmeasured**, as v3 was. The round-3 plan above stands. Add a two-backend task to it, because that is the case v2.4, v3 and knowledge-tree all got wrong in different ways.

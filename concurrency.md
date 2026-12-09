@@ -1,6 +1,6 @@
 # Concurrency
 
-Java builds concurrency out of executors, futures and pools, because threads are expensive and have to be managed. Goroutines are cheap enough that the blocking call is just the normal call, and most of that machinery has no job to do.
+Goroutines are cheap, so the blocking call is the normal call, and executors, futures and pools mostly have no job.
 
 ## Synchronous by default
 
@@ -12,7 +12,7 @@ func (c *Client) Fetch(ctx context.Context, url string) (*Response, error)
 
 This is trivial to call concurrently. `FetchAsync`, a channel-returning variant and `Fetch(url, callback)` are awkward to call synchronously and hide a goroutine's lifetime.
 
-**The other choice is right** when the API inherently produces a stream of events or results that arrive over time. Then it may return a channel or an iterator, or take a callback, and it documents who closes or stops it. A handle that represents pending work can also be right when the result is consumed later by a different party: hashicorp/raft's `Apply` returns an `ApplyFuture`.
+**The other choice is right** for a stream of results over time (a channel, iterator or callback, documenting who stops it), or pending work consumed later by another party (raft's `Apply` returns an `ApplyFuture`).
 
 ## Goroutine lifetimes
 
@@ -59,7 +59,7 @@ Long-running work takes one of three call shapes. These are shapes of a function
 
 Don't write a `Start()` that launches a loop and returns with no `Close`: nobody stops it and its errors go nowhere.
 
-**Invariant 6: the program exits within a bound after a shutdown signal** `[house]`. "Finish what is in flight" must still end. Give the drain a context with a deadline, or a per-operation timeout. Library calls may block by design: `sql.DB.Close` waits for queries, bbolt's `Close` waits for transactions, and shape 3's `Close` waits for its worker. The bound belongs to `main`/`run`. If an operation can't be cancelled, such as a plain `io.Writer.Write`, let `run` return after the deadline and document what may be lost.
+**Invariant 6: the program exits within a bound after a shutdown signal** `[house]`. Give the drain a deadline. Library calls may block by design (`sql.DB.Close`, bbolt's `Close`, shape 3's `Close`); the bound belongs to `run`. If an operation can't be cancelled, let `run` return after the deadline and document what may be lost.
 
 ## Limiting concurrency
 
@@ -72,7 +72,7 @@ First decide what you are limiting. Then pick the smallest tool that does it.
 | Duplicate concurrent calls for the same key | `singleflight.Group`, when the first caller's call may serve the rest unchanged. It keys by string, runs the function in whichever caller arrived first (so that caller's cancellation affects everyone), and cannot register the call atomically with your own state. |
 | Simple fan-out where any error is handled inside each function | `sync.WaitGroup.Go` (Go ≥ 1.25). The function "must not panic" `[doc: sync]`. |
 
-Worker-pool, executor and future types layered on top of these are rarely needed `[house]`. Add one only when a single type must own several of these concerns and be reused across packages.
+Worker-pool and executor types on top of these are rarely needed `[house]`.
 
 ## Channels and mutexes
 
@@ -82,7 +82,7 @@ Worker-pool, executor and future types layered on top of these are rarely needed
 - Idioms worth knowing before reaching for a library `[eg #channels]` `[eg #chan_of_chan]` `[eg #parallel]` `[eg #leaky_buffer]`:
   - **Done signal:** `done := make(chan struct{})`; the goroutine closes it when finished.
   - **Semaphore:** a buffered channel of capacity N; send to acquire, receive to release. Acquire *before* `go`, so the loop does not create unbounded goroutines.
-  - **Reply channel in a request:** a request struct carrying `reply chan Result` gives each caller its own answer path, a small RPC with no mutex.
+  - **Reply channel:** a value sent on a channel can carry `reply chan int`, so each sender gets its own answer. That struct is data in flight, not an argument struct ([design.md](design.md#data)).
   - **Fan out and count:** start N pieces, then receive N completions (or use `errgroup`). Size CPU-bound work by `runtime.GOMAXPROCS(0)`, not a constant.
   - **Free list:** a buffered channel with `select … default` on both ends is a bounded pool that never blocks.
 - Put a mutex directly above the fields it guards, and say what it guards in a comment `[house]`.
@@ -91,9 +91,8 @@ Worker-pool, executor and future types layered on top of these are rarely needed
 
 ## Context
 
-- **Invariant 4:** a function that takes a Context takes it first. A function that starts a network, RPC or database call on a caller's behalf takes one, except lifecycle methods such as `Serve` and `Close` `[crc #contexts]` `[g #contexts]`. Beyond that, "err on the side of passing a Context" for anything that can block for a time the caller can observe. `io.Reader.Read` and `os.ReadFile` show that local I/O often doesn't. A short mutex wait is not a reason to add one.
-- **Invariant 4 (cont.):** don't store a Context in a struct. The exception is a method whose signature must match an existing interface `[crc #contexts]`. HTTP handlers use `r.Context()`, and tests use `t.Context()`. Closing over a ctx to build `http.Server.BaseContext` is configuration, not storage.
-- **Invariant 5:** don't create custom Context types `[g #custom-contexts]`. chi's `chi.Context` is routing state kept *inside* a standard `context.Context` and read back with `chi.RouteContext(ctx)`. It does not replace the standard type.
+- **Invariant 4:** ctx first; any network, RPC or database call on a caller's behalf takes one `[crc #contexts]` `[g #contexts]`. Local I/O often doesn't (`io.Reader.Read`, `os.ReadFile`), nor does a short mutex wait. Don't store a ctx in a struct, except to match an existing interface; handlers use `r.Context()`, tests `t.Context()`.
+- **Invariant 5:** no custom Context types `[g #custom-contexts]`. chi keeps routing state *inside* a standard context (`chi.RouteContext(ctx)`).
 - `ctx.Value` is for request-scoped data that crosses API boundaries, such as trace IDs. It is not a way to pass parameters `[doc: context]`.
 - Work that must outlive the request, such as recording the result of a charge after the client disconnects: use `context.WithoutCancel(ctx)` and add your own timeout (Go ≥ 1.21).
 - Use `WithCancelCause` and `WithTimeoutCause` when a caller may need to know why the work stopped.

@@ -4,7 +4,7 @@ This guide covers how to write Go in any project, at any Go version. Read this p
 
 ## Scope
 
-[Effective Go], [Go Code Review Comments] and the [Google Go Style Guide] describe good Go in general, and nothing here replaces them. This guide picks **one direction** inside that space and states it plainly. Each rule says how firm it is, so you can tell what is settled Go practice and what is our own choice.
+[Effective Go], [Go Code Review Comments] and the [Google Go Style Guide] describe good Go; nothing here replaces them. This guide picks **one direction** inside that space, and each rule says how firm it is.
 
 The failure we most want to prevent is Go that compiles but is shaped like a Java program, or like a diagram of one: ports and adapters, a service layer, a repository per entity. Signs of it:
 
@@ -24,13 +24,12 @@ Neither the compiler nor the linters object. [shapes.md](shapes.md) shows each b
 
 - **Model the thing, then give it methods.** The value the caller works with (a database, a transaction, a bucket, a file, a client) is a type, and operations are its methods. Methods can go on any named type: a struct, an int, a slice, a func.
 - **Interfaces describe behaviour, and the smaller the better.** One method is the norm and two are common. Use the standard ones (`io.Reader`, `io.Writer`, `fmt.Stringer`, `http.Handler`, `error`) before inventing one. Declare a new interface only when different types really are used interchangeably. A dependency is not a reason.
-- **Depend on concrete types.** Take `*sqlite.Store`, not a `Store` interface that mirrors it. Take a function value when you need one operation.
+- **Depend on concrete types.** With one implementation, take its type. With two real ones, declare one shared interface, once. Never a port per consumer.
 - **Name packages for what they provide, not by layer.** The package name is part of every name.
-- **Use plain data and plain calls.** Parameters for inputs, multiple results for outputs, useful zero values, composite literals. Wire the program in `main` with a few direct calls.
-- **Make errors visible values.** Return them, add context once, and give a caller something to inspect only when it needs to.
-- **Keep loops as loops.**
-- **Let the caller own concurrency.** Functions are synchronous, and every goroutine has someone waiting for it.
-- **Test the real thing.** A temp directory, a real SQLite file, `httptest`. Fakes are for what you cannot run.
+- **Use plain data and plain calls.** Parameters in, multiple results out, useful zero values, wiring in `main`.
+- **Make errors visible values**, with context added once.
+- **Let the caller own concurrency.** Functions are synchronous; every goroutine has a waiter.
+- **Test the real thing**: a temp directory, a real database file, `httptest`.
 
 ## Invariants
 
@@ -71,14 +70,14 @@ Each rule is tagged with where it comes from:
 If the reason behind a default does not apply where you are, do what that reason would want, and leave one line saying why:
 
 ```go
-//nolint:ireturn // picks an implementation at run time
-func Open(name string) (Store, error) {
+//nolint:interfacebloat // the one shared interface of the SQLite and Postgres stores
+type Warehouse interface {
 ```
 
 ## Questions before finishing
 
 1. If I delete this type, interface, package or layer and let its caller do the work, what is lost?
-2. Does this interface have two implementations used by the same code, or is it a standard one? If it only exists so a package can depend on another, delete it.
+2. Does this interface have two implementations used by the same code, or is it a standard one? Is it declared once? If it only exists so a package can depend on another, delete it.
 3. Is the same identifier the first parameter of many functions? Then it wants to be a type.
 4. Read at the call site next to its package name, does this identifier still say something?
 5. Who waits for this goroutine, what stops it, and how long can stopping take?

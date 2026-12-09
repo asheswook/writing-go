@@ -1,208 +1,131 @@
 # Design
 
-Each default here has a reason and lists the cases where **the other choice is right**. [shapes.md](shapes.md) shows the common wrong turns side by side. Mechanical naming rules live in [conventions.md](conventions.md).
+Each default here has a reason and the cases where **the other choice is right**. [shapes.md](shapes.md) shows the common wrong turns side by side. Mechanical naming rules live in [conventions.md](conventions.md).
 
 ## Types and methods
 
 **Default: model the thing the caller works with as a type, and make operations its methods.** `[eg #methods]` `[house]`
 
-Look at how the standard library and bbolt let you talk to storage:
-
 ```go
-db, err := bolt.Open(path, 0o600, nil)      // *bolt.DB
-err = db.Update(func(tx *bolt.Tx) error {    // *bolt.Tx
+err = db.Update(func(tx *bolt.Tx) error {        // *bolt.DB → *bolt.Tx
 	b, err := tx.CreateBucketIfNotExists([]byte("users"))
 	if err != nil {
 		return err
 	}
-	return b.Put([]byte(id), data)           // *bolt.Bucket
+	return b.Put([]byte(id), data)               // → *bolt.Bucket
 })
+
+tx, err := db.BeginTx(ctx, nil)                   // *sql.DB → *sql.Tx
+rows, err := tx.QueryContext(ctx, q, args...)     // → *sql.Rows
 ```
+
+Each step returns the next thing you work with, and it carries its own scope: `Bucket.Put` takes no bucket name, `Tx.QueryContext` no transaction ID (`_refs/etcd-io_bbolt/tx.go`, `bucket.go`; `database/sql/sql.go`). When the same identifier is the first parameter of most functions in a package (`Reserve(ctx, warehouse, sku, n)`), it wants to be a type:
 
 ```go
-tx, err := db.BeginTx(ctx, nil)              // *sql.DB → *sql.Tx
-rows, err := tx.QueryContext(ctx, q, args...) // *sql.Tx → *sql.Rows
-for rows.Next() { /* rows.Scan(...) */ }
+wh, err := db.Warehouse("east") // validates the name; no I/O
+err = wh.Reserve(ctx, sku, n)
 ```
 
-Each step returns a value that *is* the next thing you work with, and that value carries its own scope. `Bucket.Put` does not take a bucket name, and `Tx.QueryContext` does not take a transaction ID (`_refs/etcd-io_bbolt/tx.go`, `bucket.go`; `database/sql/sql.go`). `http.Client.Do(req)` works the same way: the request is a value, not ten parameters.
+The name is checked once, in the constructor, and code holding one `*Warehouse` cannot reach another by passing the wrong string.
 
-The translated version passes the scope as a string to every method of a flat service: `Put(ctx, workspace, bucket, key, value)`. When the same identifier is the first parameter of most functions in a package, it wants to be a type:
+**Methods go on any named type except pointers and interfaces** `[eg #pointers_vs_values]` `[eg #interface_methods]`: `time.Duration` (int64), `http.Header` (map), `sort.IntSlice` (slice), `http.HandlerFunc` (func), `fs.FileMode` (uint32). Put methods on `type Set map[string]bool`, not on a one-field struct around the map `[doc: go.dev/blog/package-names]`.
 
-```go
-ws := store.Workspace("acme")          // cheap; holds the store and the name
-snap, err := ws.Snapshot(ctx)
-err = ws.Forget(ctx, ids)
-```
-
-The identifier is checked once, and a caller holding a `*Workspace` cannot reach another workspace by passing the wrong string.
-
-**Methods go on any named type, not only structs** `[eg #pointers_vs_values]` `[eg #interface_methods]`. A method can be attached to any type you declare, except a pointer or interface type:
-
-| Type | Method | Where |
-|---|---|---|
-| `time.Duration` (int64) | `String`, `Round` | `time/time.go` |
-| `http.Header` (map) | `Get`, `Set`, `Clone` | `net/http/header.go` |
-| `sort.IntSlice` (slice) | `Len`, `Less`, `Swap`, `Sort` | `sort/sort.go` |
-| `http.HandlerFunc` (func) | `ServeHTTP` | `net/http/server.go` |
-| `fs.FileMode` (uint32) | `String`, `IsDir`, `Perm` | `io/fs/fs.go` |
-
-If the data is a map or a slice, put the methods on a named type of it, not on a one-field struct. The Go blog's `stringset` example ends exactly there: `type Set map[string]bool` with `func (s Set) Sort() []string` `[doc: go.dev/blog/package-names]`.
-
-**Pointer or value receiver** `[eg #pointers_vs_values]` `[crc #receiver-type]`. Value methods can be called on values and pointers; pointer methods only on pointers (or addressable values). So the method set decides what satisfies an interface: with `func (p *ByteSlice) Write(...)`, only `*ByteSlice` is an `io.Writer`, and you write `fmt.Fprintf(&b, ...)`. Use a pointer receiver when the method mutates, when the struct holds a `sync.Mutex` or similar, or when it is large; "if in doubt, use a pointer". Maps, funcs and chans are already references and take value receivers. Don't mix receiver kinds on one type. Never copy a value whose methods are on `*T` `[crc #copying]`.
+**Pointer or value receiver** `[eg #pointers_vs_values]` `[crc #receiver-type]`. Pointer methods are only in the pointer's method set, so with `func (p *ByteSlice) Write(...)` only `*ByteSlice` is an `io.Writer`: `fmt.Fprintf(&b, …)`. Use a pointer when the method mutates, the struct holds a mutex, or it is large; "if in doubt, use a pointer". Don't mix kinds on one type, and never copy a value whose methods are on `*T` `[crc #copying]`.
 
 ## Interfaces
 
-**Default: an interface names a behaviour that several types share, and the smaller it is the more useful it is.** `[eg #interfaces]` `[prov]`
+**Default: an interface names a behaviour that several types share, and it should be as small as it can be.** `[g #interfaces]` `[prov]`
 
-"Interfaces in Go provide a way to specify the behavior of an object: if something can do this, then it can be used here." "Interfaces with only one or two methods are common in Go code" `[eg #interfaces]`. "The bigger the interface, the weaker the abstraction" `[prov]`: every method you add is one more thing each implementation must do and one fewer type that qualifies. `io.Reader` is satisfied by files, network connections, buffers, decompressors and HTTP bodies because it asks for one method. A five-method `Store` interface is satisfied by your store.
+"Interfaces in Go provide a way to specify the behavior of an object: if something can do this, then it can be used here." "Interfaces with only one or two methods are common" `[eg #interfaces]`. "The bigger the interface, the weaker the abstraction" `[prov]`: `io.Reader` is satisfied by files, connections, buffers, decompressors and HTTP bodies because it asks for one method.
 
-**Use the standard interfaces first.** Before declaring an interface, check whether the behaviour already has a name, and implement that instead:
+**Use the standard interfaces first.** If the behaviour already has a name, implement that:
 
-| Behaviour | Interface | Who accepts it |
+| Behaviour | Interface | Accepted by |
 |---|---|---|
-| produces or consumes bytes | `io.Reader`, `io.Writer`, `io.Closer`, `io.ReaderAt`, `io.WriterTo` | `io.Copy`, `bufio`, `gzip`, `json.NewDecoder`, `http` bodies, `fmt.Fprintf` |
+| bytes in or out | `io.Reader`, `io.Writer`, `io.Closer`, `io.WriterTo` | `io.Copy`, `bufio`, `gzip`, `json.NewDecoder`, `fmt.Fprintf` |
 | prints itself | `fmt.Stringer` | every `%v` and `%s` |
-| has a text form | `encoding.TextMarshaler`/`TextUnmarshaler` | JSON map keys and strings, `flag.TextVar`, `slog` |
-| is sortable | `sort.Interface` (or just `slices.SortFunc`) | `sort.Sort`, `container/heap` |
-| serves HTTP | `http.Handler` | `ServeMux`, every middleware, `httptest` |
+| has a text form | `encoding.TextMarshaler`/`TextUnmarshaler` | JSON keys and strings, `flag.TextVar`, `slog` |
+| is a column value | `sql.Scanner`, `driver.Valuer` | `Rows.Scan`, query arguments |
+| serves HTTP | `http.Handler` | `ServeMux`, middleware, `httptest` |
 | is a file system | `fs.FS` | `http.FileServerFS`, `template.ParseFS`, `fstest.TestFS` |
 | failed | `error` | everything |
 
-A type that implements `String`, `MarshalText` and `WriteTo` plugs into large parts of the standard library at once. One type satisfies many interfaces: `bytes.Buffer` is a `Reader`, `Writer`, `ReaderFrom`, `WriterTo`, `ByteScanner` and `Stringer` (`bytes/buffer.go`). The interface names are `-er` agent nouns, and canonical methods (`Read`, `Write`, `Close`, `String`) keep their canonical signatures `[eg #interface-names]`.
+One type satisfies many: `bytes.Buffer` is a `Reader`, `Writer`, `ReaderFrom`, `WriterTo` and `Stringer` (`bytes/buffer.go`). Names are `-er` nouns, and `Read`, `Write`, `Close`, `String` keep their canonical signatures `[eg #interface-names]`.
 
-**Compose by embedding.** Larger interfaces are unions of small ones: `io.ReadWriter` is `Reader` plus `Writer`, `hash.Hash` embeds `io.Writer` (`io/io.go`, `hash/hash.go`). Ask for the union only where you need both. On the implementation side, embedding structs promotes their methods, so the outer type satisfies the interfaces without forwarding code `[eg #embedding]`:
+**Compose by embedding** `[eg #embedding]`. `io.ReadWriter` is `Reader` plus `Writer`. Embedding structs promotes their methods, so `bufio.ReadWriter{*Reader; *Writer}` satisfies all three io interfaces with no forwarding code (`bufio/bufio.go`). The receiver of a promoted method is still the inner value: there is no override and no template method.
 
-```go
-// ReadWriter stores pointers to a [Reader] and a [Writer].
-// It implements [io.ReadWriter].
-type ReadWriter struct {
-	*Reader
-	*Writer
-}
-```
+**Adapt functions with a method on a func type** `[eg #interface_methods]`: `type HandlerFunc func(ResponseWriter, *Request)` with `func (f HandlerFunc) ServeHTTP(w, r) { f(w, r) }`. **Borrow a method set by conversion** `[eg #conversions]`: `sort.IntSlice(s).Sort()`; inside `String`, convert to the underlying type before `Sprintf` or it recurses `[eg #printing]`.
 
-(`bufio/bufio.go`.) The receiver of a promoted method is still the inner value. Embedding is not inheritance: you cannot override a method that the inner type calls on itself, so there is no template-method pattern. Embed when the outer type really offers the inner type's methods as its own; otherwise use a named field.
+**Upgrade through optional interfaces** `[eg #interface_conversions]`. Accept the small interface; assert for a richer one. `io.Copy` uses `WriterTo`/`ReaderFrom` when present (`io/io.go`); `database/sql` checks driver connections for `QueryerContext` (`sql.go`, `queryDC`); raft checks a `LogStore` for `MonotonicLogStore` (`_refs/hashicorp_raft/raft.go`). Use comma-ok unless failure is a bug.
 
-**Adapt functions with a method on a func type** `[eg #interface_methods]`. `http.HandlerFunc` lets any `func(ResponseWriter, *Request)` be a `Handler`:
+**Returning interfaces.** "Return concrete types" `[crc #interfaces]` `[g #interfaces]`: `bufio.NewReader` returns `*bufio.Reader`. Effective Go's exception: when "a type exists only to implement an interface" the constructor returns the interface `[eg #generality]`: `crc32.NewIEEE` returns `hash.Hash32`, `cipher.NewCTR` returns `cipher.Stream`. Read it narrowly: the interface already exists and the implementation adds nothing, which is rare for your own code `[house]`. Also return an interface for `error`, for run-time choice (`net.Dial`), or when the concrete type's methods could break an invariant `[bp #designing-effective-interfaces]`.
 
-```go
-type HandlerFunc func(ResponseWriter, *Request)
+### When to declare one
 
-func (f HandlerFunc) ServeHTTP(w ResponseWriter, r *Request) { f(w, r) }
-```
+**Declare an interface when different types are used interchangeably by the same code, today** `[bp #avoid-unnecessary-interfaces]` `[crc #interfaces]`: a protocol others implement (`io.Writer`, `age.Recipient`); one function over several of your types (Google's `json.Encoder`/`gob.Encoder` example); a library plug-in point, asking only for the mechanism (age's one-method `Recipient` and `Identity`).
 
-Pair a one-method interface you declare with such a func type, and callers can pass a closure.
+Not reasons: "this package depends on that one" (import it); "we might swap the database" (add the interface that day; satisfaction is implicit `[crc #interfaces]`); "so I can mock it" ([testing.md](testing.md#dependencies); "do not define interfaces … 'for mocking'" `[crc #interfaces]`); "it's a service / repository" `[g #interfaces]`.
 
-**Borrow a method set by conversion** `[eg #conversions]`. A value can be converted to another named type with the same underlying type to use that type's methods: `sort.IntSlice(s).Sort()`, `http.HandlerFunc(f)`. Inside a `String` method, convert to the underlying type (`string(m)`, `[]int(s)`) before calling `Sprintf`, or it recurses forever `[eg #printing]`.
-
-**Upgrade through optional interfaces** `[eg #interface_conversions]`. Accept the small interface; check with a type assertion for a richer one and use it when present. `io.Copy` uses `WriterTo` or `ReaderFrom` if either side has one (`io/io.go`, `copyBuffer`); `io.WriteString` checks for `StringWriter`; `database/sql` checks each driver connection for `QueryerContext`, `ConnBeginTx` and others (`database/sql/sql.go`, `queryDC`); age checks a `Recipient` for `RecipientWithLabels` (`_refs/FiloSottile_age/age.go`). The required interface stays at one method; capable implementations do more. Use comma-ok (`v, ok := x.(T)`) unless a failed assertion is a bug; use a type switch for several cases.
-
-### Returning interfaces
-
-Two sources that seem to disagree agree on the case that matters:
-
-- "Return concrete types" `[crc #interfaces]` `[g #interfaces]`: `bufio.NewReader` returns `*bufio.Reader`, `os.Open` returns `*os.File`. The caller gets every method and can still pass the value to anything that wants an `io.Reader`.
-- "If a type exists only to implement an interface and will never have exported methods beyond that interface … the constructor should return an interface" `[eg #generality]`: `crc32.NewIEEE` and `adler32.New` return `hash.Hash32`, `cipher.NewCTR` returns `cipher.Stream` (`hash/crc32/crc32.go`, `crypto/cipher/ctr.go`). Swapping CRC-32 for Adler-32 changes one constructor call.
-
-The second applies when the interface already exists, is standard or is the package's product, and the implementation adds nothing. That is rare for your own code. Return the concrete type by default. Return an interface when: the value is an `error`; the function picks among implementations at run time (`net.Dial` returns `net.Conn`); the implementation is one of a family behind a standard interface (`hash.Hash32`, `cipher.Stream`); or the concrete type has methods a caller could use to break an invariant `[bp #designing-effective-interfaces]`. Google's Decisions also accept "command, chaining, factory, and strategy patterns"; those are what translated code reaches for first, so here they need a reason beyond being a pattern `[house]`.
-
-### When to declare a new interface
-
-**Declare an interface when different types are actually used interchangeably by the same code, today.** `[bp #avoid-unnecessary-interfaces]` `[crc #interfaces]`
-
-Real cases:
-
-- **A protocol that many independent packages implement.** `io.Writer`, `http.Handler`, `database/sql/driver.Driver`, `age.Recipient`, `fs.FS`. The package that defines the protocol owns it and documents it, including errors and concurrency `[bp #interface-ownership-and-visibility]`.
-- **One function that handles several concrete types you have.** A `render(w io.Writer, …)` that writes to files, buffers and responses. Google's example is code that works with both `json.Encoder` and `gob.Encoder` `[bp #avoid-unnecessary-interfaces]`.
-- **A plug-in point** in a library, where users supply the implementation. Keep the policy in your package and ask the plug-in only for the mechanism, in as few methods as possible: age's `Recipient` and `Identity` have one method each `[house]`.
-
-Not reasons:
-
-- "This package depends on that package." A dependency on one concrete type is expressed by importing it. See [Dependencies](#dependencies).
-- "We might swap the database." If that day comes, add the interface then, at the one point that swaps. The implementation does not change, because satisfaction is implicit `[crc #interfaces]`.
-- "So that I can mock it." See [testing.md](testing.md#dependencies). "Do not define interfaces on the implementor side of an API 'for mocking'" `[crc #interfaces]`; don't wrap clients in interfaces "just for the sake of abstraction or testing" `[g #interfaces]`.
-- "It's a service / repository." "Focus on the required behavior rather than just abstract named patterns like 'service' or 'repository'" `[g #interfaces]`.
-
-When an interface is warranted and only one package uses it, declare it there, unexported, with only the methods that package calls `[g #interfaces]`. **More than three methods is a warning sign** `[house]`: either it mirrors one concrete type (delete it and take the type), or it bundles behaviours that should be separate small interfaces. Embedding one interface in another so that one parameter can satisfy several packages' needs is the same mistake twice. `context.Context` (4) and `net.Conn` (8) are protocols with many implementations, which is what earns their size.
-
-**Conformance checks** (`var _ I = (*T)(nil)`) are for the rare case where nothing else would catch a break, such as `json.Marshaler` on a type the encoder only finds by assertion: "Don't do this for every type that satisfies an interface" `[eg #blank_implements]`.
+**More than three methods is a warning sign** `[house]`. Either it mirrors one concrete type (delete it), it bundles behaviours that should be separate, or it is the one shared interface of two real implementations (below), which earns a `nolint` saying so. Conformance checks (`var _ I = (*T)(nil)`) are for the rare case nothing else would catch: "Don't do this for every type" `[eg #blank_implements]`.
 
 ## Dependencies
 
-**Default: depend on concrete types. Pass a function value when you need one operation.** `[house]`, following `[bp #avoid-unnecessary-interfaces]`
+**Default: depend on concrete types; pass a function value for one operation.** `[house]`, following `[bp #avoid-unnecessary-interfaces]`
 
 ```go
-// Grow adds the exchanges to the tree, using emb for vectors.
-func Grow(ctx context.Context, ws *sqlite.Workspace, emb *embed.Client, ids []string) error
+// Quote prices the parcel with the carrier's rate table.
+func Quote(ctx context.Context, c *rates.Client, p Parcel) (cents int64, err error)
 ```
 
-Go-to-definition lands on the code that runs, no method is declared twice, and the parameter list says what `Grow` uses.
+Go-to-definition lands on the code that runs and no method is declared twice. For one operation, take a func: `bolt.DB.Update(fn func(*Tx) error)`.
 
-**Two backends.** When there really are two implementations of storage (SQLite for local use, Postgres for servers), choose one of these, in this order:
+**Two real implementations** (SQLite and Postgres, in-memory and on-disk). In order:
 
-1. **Make the difference internal.** One concrete `Store` type whose methods are written once, with the parts that differ (SQL dialect, placeholder syntax, upsert form) behind a small unexported value inside it. `database/sql` is the model: one `*sql.DB` type for every database, with the variation in a `driver.Driver` the user never calls directly. Google's Best Practices cite exactly this: "the standard database/sql library exports a single concrete DB type instead of forcing an interface to handle types like MySQLDB and OracleDB" `[bp #designing-effective-interfaces]`.
-2. **One small interface at the point of substitution.** If the two backends really differ in code, declare *one* interface in the package that chooses between them, with the few operations that differ. Not one per consuming package.
+1. **Small difference: one concrete type with the difference inside.** `database/sql` is one `*sql.DB` over every database, with the variation in a `driver.Driver` callers never touch; Google cites it: "a single concrete DB type instead of forcing an interface to handle types like MySQLDB and OracleDB" `[bp #designing-effective-interfaces]`.
+2. **Differences throughout** (locking, queries, encodings): **one shared interface, declared once**, on the handle type, grouped by resource, not by consumer, even if large. raft's `LogStore` (6 methods) and `StableStore` (4) are declared once in package `raft`, implemented in the repo by `InmemStore` and the caching wrapper `LogCache` and outside it by raft-boltdb, and taken by `NewRaft` (`_refs/hashicorp_raft/log.go`, `stable.go`, `api.go`). The producer may export it "to prevent interface redefinition bloat" `[g #interfaces]`, the case of many packages "each defining an identical" interface `[bp #interface-ownership-and-visibility]`. One contract test suite runs against every implementation. Worked example: [shapes.md](shapes.md#two-backends).
+3. **Never: a port per consumer.** Each package declaring a `Store` with the methods it calls, and a fourth embedding three of those, is ports and adapters: every method redeclared, ports drifting apart, and no abstraction ([shapes.md](shapes.md#ports-per-package)).
 
-What to avoid is the third option that the mechanical reading of "the consumer declares the interface" produces: each consuming package declaring its own `Store` that lists the methods it calls, a fourth package embedding three of those to make a bigger one, and `//nolint:interfacebloat` on the result. That is ports and adapters: each method declared again in every port, ports that drift, and no abstraction, because each describes one concrete type. See [shapes.md](shapes.md#ports-per-package).
+**Don't build forwarding structs** `[house]`. A struct whose fields are its dependencies and whose methods each forward one call to them is a hand-written DI container; write functions that take what they use. A type earns its place by state its methods maintain.
 
-**One operation: a function value.** `send func(context.Context, Message) error`, `bolt.DB.Update(fn func(*Tx) error)`. Any closure satisfies it.
-
-**Don't build "service" structs** `[house]`. A struct whose fields are its dependencies (`Store`, `Embedder`, `Model`, `Log`) and whose methods each forward to one of them, constructed once in `main` and passed everywhere, is a DI container written by hand. Write functions that take what they use. A type earns its existence by holding state that its methods maintain (a cache, a connection pool, a counter, a lock), not by holding other objects.
-
-**When the other choice is right.** A library extension point (`http.RoundTripper`, `slog.Handler`) is an interface because users write implementations. A client for a remote system that tests cannot run (a payment provider) may be reached through one interface with the two or three calls you make, when an `httptest` server is not enough; see [testing.md](testing.md#dependencies).
+**When the other choice is right.** A library extension point (`http.RoundTripper`, `slog.Handler`) is an interface because users write implementations. A remote system tests cannot reach, even through `httptest`, may sit behind one small interface ([testing.md](testing.md#dependencies)).
 
 ## Data
 
-**Make the zero value useful** `[eg #allocation_new]` `[prov]`. `bytes.Buffer`, `sync.Mutex`, `sync.WaitGroup`, `errgroup.Group` and `http.Client` work without initialisation, and so does any struct built from them (`SyncedBuffer` in Effective Go). This is advice about data and state. It does **not** mean "export the dependencies as fields and let the caller fill them in": a `Worker{Store: …, Embedder: …, Model: …}` whose zero value panics is a constructor with the checks removed. When fields are required, take them as parameters, of a constructor or, better, of the function that uses them.
+**Make the zero value useful** `[eg #allocation_new]` `[prov]`: `bytes.Buffer`, `sync.Mutex`, `errgroup.Group` and structs built from them need no setup. Exported fields are for options whose zero value has documented behaviour: nil means off or a default. What the type cannot work without is a parameter of its constructor or of the function that uses it `[house]`. (`tls.Config.Time`: "If Time is nil, TLS uses time.Now".) If a required value must stay a field, misuse returns an error on first use and never dereferences nil: `httputil.ReverseProxy` reports "must have exactly one of Director or Rewrite set", `exec.Cmd.Start` returns "exec: no command" (`net/http/httputil/reverseproxy.go`, `os/exec/exec.go`).
 
-**`new`, `make` and literals** `[eg #allocation_make]` `[eg #composite_literals]`. `make` is only for slices, maps and channels. A nil slice works with `len`, `append` and `range`; a nil map can be read but not written. A composite literal with field names is the constructor for most types, and returning its address is fine.
+**Typed nil** `[doc: go.dev/doc/faq#nil_error]`. An interface field assigned a nil `*T` is not `== nil`, so a "nil means default" check sees a value and calls a method on a nil pointer. Make optional hooks func-typed (`Time func() time.Time`), or never assign a typed nil to an interface.
 
-**Slices and maps are references to shared data** `[eg #slices]` `[eg #maps]`. A function that receives a slice can change its elements, which is why `Read(p []byte)` needs no pointer. `append` may reallocate, so always use its result: `s = append(s, x)` `[eg #append]`. Use comma-ok to tell a missing key from a zero value: `v, ok := m[k]`. A `map[K]bool` (or `map[K]struct{}`) is a set.
+**`make`, literals, slices, maps** `[eg #allocation_make]` `[eg #composite_literals]` `[eg #slices]` `[eg #maps]`. `make` is only for slices, maps and channels. A nil slice works with `len`, `append`, `range`; a nil map reads but does not write. Slices share their array, so `Read(p []byte)` needs no pointer, and `append`'s result must be used `[eg #append]`. Comma-ok tells a missing key from a zero value.
 
-**Parameters in, results out** `[eg #multiple-returns]` `[house]`. Go has multiple results, so a function returns `(n int, err error)` or `(value, nextPos int)`, not a result struct. Named results document which value is which `[eg #named-results]`. Pass inputs as parameters. Don't wrap them in an `Input` or `Request` struct (a command object) unless:
+**Parameters in, results out** `[eg #multiple-returns]` `[eg #named-results]`. Return `(value, nextPos int)`, not a result struct; named results document which is which. **Don't put dependencies in an argument struct** `[house]`: `checkout.Input{Store, Rates, Warehouse, SKU, Qty}` hides from the call site what the function uses and compiles with any field missing. A struct of plain arguments is fine when the list is long or adjacent parameters share a type `[bp #function-argument-lists]`, or when the value is data (stored, queued, sent on a channel or a wire). `http.Client.Do(req)` is both: the client is the receiver, the request is data.
 
-- the set of options is large and most are optional, which makes it an options struct (see [Construction](#construction-and-wiring));
-- the struct is stored, queued or sent somewhere, so it is data in its own right;
-- it is a wire format (JSON body, RPC message).
+**One type per concept** `[house]`. No `UserEntity`/`UserModel`/`UserDTO` with mappers. A separate type is right where an external contract differs (a third-party body, a public JSON schema), with a plain conversion function.
 
-A struct carrying a store, an embedder and five arguments into one call is a parameter list without the compiler's completeness check ([shapes.md](shapes.md#command-objects)).
+**Domain types don't know about storage** `[house]`. Column encoders, row scanners and write plans live unexported next to the SQL that uses them ([shapes.md](shapes.md#domain-package-with-database-plumbing)).
 
-**One type per concept** `[house]`. `UserEntity`, `UserModel` and `UserDTO` plus a mapper between three identical structs is work with no payoff. A separate type is right where an *external* contract differs from your type, such as a third-party API body or a public JSON schema you must keep stable, with a plain conversion function. A request/result pair for every in-process call is not an external contract.
+**Enums** `[eg #constants]`. A named type, `iota` constants and a `String` method (`time.Month`, `fs.FileMode`); a string type or `TextMarshaler` when persisted. **Money** is integer minor units `[house]`.
 
-**Domain types don't know about storage** `[house]`. A package that defines what a tree, an order or a user *is* does not contain JSON column encoders, row scanners, SQL write plans or vector packing for a database. Those belong in the storage package that needs them, next to the SQL. If two storage packages share them, that is a sign they are one package with a dialect inside (above). See [shapes.md](shapes.md#domain-package-with-database-plumbing).
-
-**Enums** `[eg #constants]` `[house]`. A named type plus `iota` constants; give it a `String` method so it prints well everywhere (`time.Month`, `fs.FileMode`). Use a string type when the value is persisted or crosses a wire, or implement `TextMarshaler`. Behaviour that differs per value goes in a `switch` inside the type's methods, not in one type per value.
-
-**Money** is integer minor units, never `float64` `[house]`.
-
-**Export plain data** `[eg #Getters]` `[house]`. A field with no invariant to protect is exported, not wrapped in `Timeout()`/`SetTimeout()`. Keep it unexported when access could break an invariant, is computed, or needs a lock.
+**Export plain data** `[eg #Getters]`. A field with no invariant is exported, not wrapped in `Timeout()`/`SetTimeout()`. Unexport it when access could break an invariant, is computed, or needs a lock.
 
 ## Packages
 
-**Default: a package is named for what it provides, and holds one subject.** Do not split a subject by layer. `[house]`, building on `[crc #package-names]` `[g #package-names]` `[doc: go.dev/blog/package-names]`
+**Default: a package is named for what it provides and holds one subject; do not split a subject by layer.** `[house]`, building on `[crc #package-names]` `[g #package-names]` `[doc: go.dev/blog/package-names]`
 
-Layered layouts (`controller/`, `service/`, `repository/`, `model/`) and their hexagonal variant (`domain/`, `ports/`, `adapters/`) spread one feature across four packages, so none of it can be unexported and every change touches every directory. Name packages for things: `user`, `sqlite`, `embed`.
+`controller/`, `service/`, `repository/`, `model/` and their hexagonal variant `domain/`, `ports/`, `adapters/` spread one feature over four packages, so nothing can be unexported and every change touches every directory.
 
-- **Package names.** Short, lower case, one word, a noun for what is inside. "Avoid meaningless package names like util, common, misc, api, types, and interfaces" `[crc #package-names]`; also `model`, `helper` `[g #package-names]`. "If you cannot come up with a package name that's a meaningful prefix for the package's contents, the package abstraction boundary may be wrong" `[doc: go.dev/blog/package-names]`.
-- **The package name is part of every name** `[eg #package-names]`: `bufio.Reader`, not `BufReader`; `ring.New`, not `NewRing`; `http.Server`, not `HTTPServer`.
-- **Start with fewer packages** `[house]`. Splitting later is cheap; merging after other code depends on the split is not. A package earns a separate existence when someone wants to import its API on its own, or when the rest of the code should not carry its dependencies. Code that runs one step of one program (`growth`, `retrieval`, `worker`) is rarely a package boundary.
-- **An import cycle is a design signal** `[house]`. Usually two packages are one, or a type sits on the wrong side. Breaking it with an interface silences the compiler without fixing the design `[bp #avoiding-circular-dependencies]`.
-- **File size.** "There is no 'one type, one file' convention" `[bp #package-size]`.
-- **Layout** `[doc: go.dev/doc/modules/layout]`: `cmd/<name>/` for several commands, `internal/` for non-API code; `pkg/` and `src/` say nothing.
+- Short, lower case, a noun for what is inside. Not `util`, `common`, `misc`, `api`, `types`, `interfaces` `[crc #package-names]`, `model`, `helper` `[g #package-names]`. "If you cannot come up with a package name that's a meaningful prefix for the package's contents, the package abstraction boundary may be wrong" `[doc: go.dev/blog/package-names]`.
+- The package name is part of every name: `bufio.Reader`, `ring.New`, `http.Server` `[eg #package-names]`.
+- **Start with fewer packages** `[house]`. A package earns its existence when someone imports its API on its own, or when the rest should not carry its dependencies.
+- **An import cycle is a design signal** `[house]`. Usually two packages are one or a type is on the wrong side; an interface that breaks the cycle hides that. Google lists breaking cycles as a use for interfaces; see [sources.md](sources.md#where-we-differ).
+- No "one type, one file" `[bp #package-size]`. `cmd/<name>/`, `internal/`; no `pkg/` `[doc: go.dev/doc/modules/layout]`.
+
+**When the other choice is right.** A layer word is fine when it is the domain's own word: a package implementing a gRPC service may call its type `Service`.
 
 ## Construction and wiring
 
-**Options.** Take the first that fits `[bp #option-structure]` `[bp #variadic-options]`:
+**Options**, first that fits `[bp #option-structure]` `[bp #variadic-options]`: parameters when few and required (`semaphore.NewWeighted(n)`); a literal of the type when its zero value works (`&http.Server{…}`); an options struct, nil meaning defaults (`bolt.Open(path, 0o600, &bolt.Options{…})`), never holding a ctx; functional options when most callers set nothing. Bad options return an error, not a panic. Builder chains rarely earn their place `[house]`; **the other choice is right** for ordered accumulation (`strings.Builder`).
 
-1. **Parameters**, when there are a few and all are required: `semaphore.NewWeighted(n)`.
-2. **A struct literal** of the type itself, when its zero value is useful: `&http.Server{…}`.
-3. **An options struct**, nil or zero meaning defaults: `bolt.Open(path, 0o600, &bolt.Options{Timeout: time.Second})`. Never put a `context.Context` in it.
-4. **Variadic functional options**, when most callers set nothing and the set is large or user-extensible.
-
-A constructor with an error result returns an error for bad options rather than panicking. Builder chains rarely earn their place; struct literals do the job `[house]`.
-
-**Wire in `main`, in a few direct calls** `[house]`.
+**Wire in `main`, in a few direct calls** `[house]`:
 
 ```go
 func run(ctx context.Context, args []string, stdout io.Writer) error {
@@ -212,36 +135,32 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	db, err := sqlite.Open(cfg.DB)
+	db, err := stock.Open(cfg.DB)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 	srv := &http.Server{Addr: cfg.Addr, Handler: web.Handler(db), ReadHeaderTimeout: 5 * time.Second}
-	return serve(ctx, srv) // see concurrency.md for Serve + Shutdown
+	return serve(ctx, srv) // concurrency.md
 }
 ```
 
-`main` calls `run` and exits non-zero on error. Parse flags in `main`/`run`, before loading any config file, and pass values down; libraries don't read flags or the environment `[g #flags]`. If wiring grows into dozens of lines constructing objects that each take other objects, the problem is the objects ([Dependencies](#dependencies)), not the lack of a DI container. Containers (fx, dig, wire) hide the graph that `main` should show.
+Parse flags in `run`, before any config file, and pass values down `[g #flags]`. If wiring grows into objects that take objects, fix the objects. DI containers (fx, dig, wire) hide the graph; **the other choice is right** for very large programs with hundreds of components, where generated wiring may pay off.
 
-**Global state** `[bp #global-state]`. "Libraries should not force their clients to use APIs that rely on global state." Constants, sentinel errors, compiled regexps and immutable tables are fine. `init` is for initialisation that cannot be written as a declaration `[eg #init]`; it does no I/O. A plugin registry (`database/sql` drivers, `image` formats) is the exception, and the blank import that triggers registration belongs in `main` or tests `[crc #import-blank]`.
+**Global state** `[bp #global-state]`: libraries don't force it on clients. Constants, sentinels, compiled regexps are fine. `init` is for what a declaration cannot express `[eg #init]` and does no I/O `[house]`. Plugin registries (`database/sql` drivers) are the exception; their blank import goes in `main` or tests `[crc #import-blank]`.
 
-**Test hooks** `[house]`, building on `[g #interfaces]` ("Do not define back doors … solely for testing"). Prefer, in order: pass the value as an argument (`limiter.Allow(id, now)`); test through the real implementation (synctest for time, a temp dir for files); and only then an unexported function field. A struct full of `newID func() string` and `now func() time.Time` fields set by tests is the same port pattern in miniature.
+**Test hooks** `[house]`, from `[g #interfaces]` ("Do not define back doors … solely for testing"). Prefer an argument (`limiter.Allow(id, now)`), then an unexported field set by same-package tests. **The other choice is right** when callers also need the knob: an exported field whose nil or zero value means the default is normal API (`tls.Config.Time`, `x509.VerifyOptions.CurrentTime`).
 
 ## Generics, iterators and loops
 
-**Default: write concrete code. Reach for a type parameter only when you are about to write the same body again for another type.** `[g #generics]`
+**Default: concrete code; a type parameter only when you are about to write the same body for another type.** `[g #generics]` If the code only calls methods, an interface parameter is simpler (`io.Copy(dst io.Writer, src io.Reader)`). Constraints: `comparable`, `cmp.Ordered`, small unions. Watch for `Repository[T, ID]`: each entity's queries differ.
 
-- If the code only calls methods, an interface parameter says it more simply than a type parameter: `func Copy(dst io.Writer, src io.Reader)`. Type parameters fit containers and functions over slices and maps of anything.
-- Constraints: `comparable`, `cmp.Ordered`, or a small union. No constraint hierarchies.
-- A generic repository (`Repository[T, ID]` with `FindByID`/`Save`) is the translated pattern to watch for. Each entity's queries differ, so the instantiations share only signatures.
+**Keep loops as loops** `[house]`. A loop can `break`, return an error mid-way, and shows its cost; `slices` and `maps` deliberately have no `Map`/`Filter`. Use helpers that name a whole operation (`slices.Contains`, `maps.Clone`, `min`). Write `for k := range m`. A tagless `switch` replaces an if-else chain `[eg #switch]`.
 
-**Keep loops as loops** `[house]`. A loop can `break`, return an error from the middle, and shows its cost. The `slices` and `maps` packages deliberately have no `Map` or `Filter`. Use helpers that name one whole operation (`slices.Contains`, `slices.Sort`, `maps.Clone`, `min`, `max`); callback helpers (`slices.IndexFunc`) are a judgment call. Write `for k := range m`, not `range maps.Keys(m)`. A tagless `switch` is the idiomatic if-else chain; there is no fallthrough by default, and cases can list several values `[eg #switch]`. Use `if v, err := f(); err != nil` to keep a variable's scope to its check `[eg #if]`.
+**Iterators** (`iter.Seq`, Go ≥ 1.23) fit lazy, large or early-stopped sequences such as cursor rows; a container's main one is `All` `[doc: iter]`. Small in-memory data is a slice.
 
-**Iterators** (`iter.Seq`, Go ≥ 1.23) fit sequences that are lazy, large, unbounded or stopped early: rows from a cursor, pages from an API. A container's main iterator is a method named `All` `[doc: iter]`. Small data already in memory is a slice.
+## Comments
 
-## Comments and exported API
-
-- Doc comments on every exported name, full sentences beginning with the name `[crc #doc-comments]` `[g #doc-comments]`. Syntax: [go.dev/doc/comment](https://go.dev/doc/comment).
-- Explain why: invariants, contracts, concurrency safety when it differs from the default, cleanup obligations, and which errors can be returned `[bp #documentation-conventions]`. Examples: errgroup's comment on panics, pebble's `REQUIRES:`.
-- An exported identifier is a promise `[house]`: `%w` makes the wrapped error part of the contract ([errors.md](errors.md#wrapping)), exported fields can't later be locked. Inside `internal/` the promise is only to your own module, so don't build API ceremony there.
+- Doc comments on every exported name, full sentences starting with the name `[crc #doc-comments]` `[g #doc-comments]`.
+- Explain why: invariants, concurrency safety when not the default, cleanup obligations, returned errors `[bp #documentation-conventions]`.
+- `%w` makes a wrapped error part of your contract ([errors.md](errors.md#wrapping)). Inside `internal/` the API promise is only to your module; don't build ceremony there `[house]`.

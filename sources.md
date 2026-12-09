@@ -35,10 +35,10 @@ These are the places where this guide differs from its sources, stricter or loos
 | Rule | Sources say | We say | Why |
 |---|---|---|---|
 | Returning interfaces | Google Decisions allow "command, chaining, factory, and strategy patterns" | These need a stated reason | Translated code reaches for exactly these patterns first |
-| Breaking an import cycle with an interface | Google lists this as valid, with a caution | Treat the caution as the main point | Usually it means two packages are one, or a type is on the wrong side |
+| Breaking an import cycle with an interface | Best Practices (`#avoiding-circular-dependencies`) shows returning an interface to break a cycle, with a caution about package structure | Treat the caution as the main point; design.md tags this `[house]` | Usually it means two packages are one, or a type is on the wrong side |
 | Package layout by layer, DI containers, stream helpers | No position | Lean against all three, with exceptions | The main sources of Java-shaped Go |
-| Consumer-declared interfaces | The consumer defines the interface with only the methods it uses | Only when the consumer really accepts several implementations; otherwise take the concrete type | Applied to every dependency, the consumer rule produces one port per package (v2.4 did; see eval.md) |
-| Interface size | Keep interfaces small | More than three methods is a warning sign; `interfacebloat` at 3 | Large interfaces in application code mirror one concrete type |
+| Consumer-declared interfaces | The consumer defines the interface with only the methods it uses; the producer may export one to prevent redefinition bloat | Concrete type with one implementation; with two, one shared interface declared once by the package that owns the concept; never one per consumer | Applied to every dependency, the consumer rule yields a port per package |
+| Interface size | Keep interfaces small | More than three methods is a warning sign; `interfacebloat` at 3 with reasoned `nolint`s | Large interfaces in application code usually mirror one concrete type |
 | Assertion libraries | Test Comments: avoid. Google: banned | Avoid, but follow the repository if it already uses testify | Widely used in good projects (pebble, bbolt, raft) |
 | Context errors through `%v` boundaries | `%v` at system boundaries | Within a process, cancellation stays inspectable | Callers need it to tell cancellation from failure |
 | Goroutine lifetimes | Make clear when or whether they exit | Also something waits or is told | "Whether" alone permits fire-and-forget; a goroutine nobody waits for can outlive the data it uses and its errors go nowhere |
